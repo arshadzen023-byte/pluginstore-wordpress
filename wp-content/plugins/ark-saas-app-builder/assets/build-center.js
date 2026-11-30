@@ -13,6 +13,7 @@ jQuery(function($){
             });
         });
         $row.find('.ark-build-steps').text(lines.length ? lines.join(' · ') : (done ? 'Build finished.' : 'Waiting for GitHub Actions…'));
+        $row.data('terminal', done);
         if(data.run_url){$row.find('.ark-build-run-link').attr('href',data.run_url).prop('hidden',false);}
         if(data.artifact && done && data.conclusion === 'success'){$row.find('.ark-build-download').prop('hidden',false);}
         return !done;
@@ -20,6 +21,7 @@ jQuery(function($){
     function poll(){
         $('.ark-build-row').each(function(){
             var $row=$(this), id=parseInt($row.data('build-id'),10);
+            if($row.data('terminal')) return;
             $.post(ArkSaaSBuild.ajaxUrl,{action:'ark_saas_build_status',nonce:ArkSaaSBuild.nonce,build_id:id})
             .done(function(response){
                 if(response && response.success){
