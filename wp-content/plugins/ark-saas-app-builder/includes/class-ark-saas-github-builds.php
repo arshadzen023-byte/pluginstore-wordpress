@@ -168,7 +168,7 @@ final class ARK_SaaS_GitHub_Builds {
         $old = $this->settings();
         update_option(self::OPTION, [
             'owner' => $owner, 'repo' => $repo, 'workflow' => $workflow, 'ref' => $ref,
-            'token_cipher' => $encrypted, 'connected_at' => current_time('mysql')
+            'token_cipher' => $encrypted, 'connected_at' => current_time('mysql', true)
         ], false);
 
         $check = $this->api('GET', '/repos/' . rawurlencode($owner) . '/' . rawurlencode($repo));
@@ -219,7 +219,7 @@ final class ARK_SaaS_GitHub_Builds {
             get_current_user_id()
         ));
         if ($active) $this->redirect_notice('build_already_running');
-        $now = current_time('mysql');
+        $now = current_time('mysql', true);
         $inserted = $wpdb->insert($this->table(), [
             'owner_user_id' => get_current_user_id(), 'repo_owner' => $s['owner'], 'repo_name' => $s['repo'],
             'workflow_file' => $s['workflow'], 'git_ref' => $ref, 'status' => 'dispatching',
@@ -229,10 +229,10 @@ final class ARK_SaaS_GitHub_Builds {
         $build_id = (int) $wpdb->insert_id;
         $dispatch = $this->api('POST', '/repos/' . rawurlencode($s['owner']) . '/' . rawurlencode($s['repo']) . '/actions/workflows/' . rawurlencode($s['workflow']) . '/dispatches', ['ref' => $ref]);
         if (is_wp_error($dispatch)) {
-            $wpdb->update($this->table(), ['status' => 'failed', 'conclusion' => 'dispatch_failed', 'updated_at' => current_time('mysql')], ['id' => $build_id], ['%s','%s','%s'], ['%d']);
+            $wpdb->update($this->table(), ['status' => 'failed', 'conclusion' => 'dispatch_failed', 'updated_at' => current_time('mysql', true)], ['id' => $build_id], ['%s','%s','%s'], ['%d']);
             $this->redirect_notice('dispatch_failed');
         }
-        $wpdb->update($this->table(), ['status' => 'queued', 'updated_at' => current_time('mysql')], ['id' => $build_id], ['%s','%s'], ['%d']);
+        $wpdb->update($this->table(), ['status' => 'queued', 'updated_at' => current_time('mysql', true)], ['id' => $build_id], ['%s','%s'], ['%d']);
         wp_safe_redirect(add_query_arg(['page' => 'ark-saas-build-center', 'build' => $build_id], admin_url('admin.php')));
         exit;
     }
@@ -259,7 +259,7 @@ final class ARK_SaaS_GitHub_Builds {
                 if (strtotime($run['created_at'] ?? '') < $started) continue;
                 $run_id = (int) ($run['id'] ?? 0);
                 if ($run_id) {
-                    $wpdb->update($this->table(), ['run_id' => $run_id, 'run_url' => esc_url_raw($run['html_url'] ?? ''), 'status' => sanitize_key($run['status'] ?? 'queued'), 'updated_at' => current_time('mysql')], ['id' => $row['id']]);
+                    $wpdb->update($this->table(), ['run_id' => $run_id, 'run_url' => esc_url_raw($run['html_url'] ?? ''), 'status' => sanitize_key($run['status'] ?? 'queued'), 'updated_at' => current_time('mysql', true)], ['id' => $row['id']]);
                     $row['run_id'] = $run_id;
                     break;
                 }
@@ -296,7 +296,7 @@ final class ARK_SaaS_GitHub_Builds {
             'status' => $status, 'conclusion' => $conclusion,
             'artifact_id' => $artifact['id'] ?? null, 'artifact_name' => $artifact['name'] ?? null,
             'run_url' => esc_url_raw($run['data']['html_url'] ?? ''),
-            'updated_at' => current_time('mysql')
+            'updated_at' => current_time('mysql', true)
         ], ['id' => $row['id']]);
         return ['status' => $status, 'conclusion' => $conclusion, 'jobs' => $job_rows, 'artifact' => $artifact, 'run_url' => esc_url_raw($run['data']['html_url'] ?? '')];
     }
