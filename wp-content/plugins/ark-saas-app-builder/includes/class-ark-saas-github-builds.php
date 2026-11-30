@@ -136,7 +136,7 @@ final class ARK_SaaS_GitHub_Builds {
     }
 
     public function assets($hook) {
-        if ($hook !== 'ark-app-studio_page_ark-saas-build-center') return;
+        if ($hook !== 'ark-saas-app-studio_page_ark-saas-build-center') return;
         wp_enqueue_style('ark-saas-build-center', ARK_SAAS_AB_URL . 'assets/build-center.css', [], ARK_SAAS_AB_VERSION);
         wp_enqueue_script('ark-saas-build-center', ARK_SAAS_AB_URL . 'assets/build-center.js', ['jquery'], ARK_SAAS_AB_VERSION, true);
         wp_localize_script('ark-saas-build-center', 'ArkSaaSBuild', [
