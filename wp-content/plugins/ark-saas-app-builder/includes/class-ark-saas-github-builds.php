@@ -208,8 +208,18 @@ final class ARK_SaaS_GitHub_Builds {
         if (empty($s['token_cipher']) || empty($s['owner']) || empty($s['repo'])) $this->redirect_notice('not_connected');
         $ref = isset($_POST['git_ref']) ? sanitize_text_field(wp_unslash($_POST['git_ref'])) : $s['ref'];
         if (!preg_match('/^[A-Za-z0-9._\/-]{1,190}$/', $ref) || strpos($ref, '..') !== false) $this->redirect_notice('invalid_ref');
-        $now = current_time('mysql');
         global $wpdb;
+        $recent = $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$this->table()} WHERE owner_user_id = %d AND started_at >= %s ORDER BY id DESC LIMIT 1",
+            get_current_user_id(), gmdate('Y-m-d H:i:s', time() - 120)
+        ));
+        if ($recent) $this->redirect_notice('rate_limited');
+        $active = $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$this->table()} WHERE owner_user_id = %d AND status IN ('dispatching','queued','in_progress') ORDER BY id DESC LIMIT 1",
+            get_current_user_id()
+        ));
+        if ($active) $this->redirect_notice('build_already_running');
+        $now = current_time('mysql');
         $inserted = $wpdb->insert($this->table(), [
             'owner_user_id' => get_current_user_id(), 'repo_owner' => $s['owner'], 'repo_name' => $s['repo'],
             'workflow_file' => $s['workflow'], 'git_ref' => $ref, 'status' => 'dispatching',
@@ -350,6 +360,8 @@ final class ARK_SaaS_GitHub_Builds {
             'not_connected' => ['error', 'Connect GitHub before starting a build.'],
             'dispatch_failed' => ['error', 'GitHub rejected the workflow dispatch. The token needs Actions read/write permission.'],
             'db_error' => ['error', 'Could not create the build record.'],
+            'rate_limited' => ['error', 'Please wait two minutes before starting another build.'],
+            'build_already_running' => ['error', 'A build is already running for this administrator. Wait for it to finish.'],
         ];
         ?>
         <div class="wrap ark-build-wrap">
