@@ -33,3 +33,33 @@ This is the WordPress onboarding plugin for the ARK multi-tenant native-app plat
 - 0.6: integration tests, abuse tests, release signing and operational runbooks.
 
 The existing ARK Native App Builder plugin is intentionally left untouched while this new SaaS foundation is developed.
+
+
+## Secure GitHub Build Center (0.2.0 work in progress)
+
+Open **ARK App Studio → Build Center**.
+
+### GitHub connection
+- Create a GitHub fine-grained personal access token for the single repository that contains the Flutter source.
+- Select only that repository under Repository access.
+- Grant **Actions: Read and write** and **Contents: Read**. Do not grant administration, account, organization, secrets, or workflow-management permissions.
+- Enter owner, repository, workflow file and branch/ref in the Build Center.
+- The token must use the fine-grained `github_pat_` format.
+- The plugin verifies repository and workflow read access before saving the connection.
+- Token is encrypted at rest with AES-256-GCM using WordPress secret salts. It is never returned to JavaScript, HTML, AJAX responses or build records.
+- Disconnect removes the locally stored encrypted credential. Also revoke the token in GitHub when no longer needed.
+
+### Build monitoring and artifact download
+- A build request dispatches the selected GitHub Actions workflow.
+- The Build Center discovers the resulting workflow run, polls run/job/step status and shows live progress.
+- A successful workflow's artifact is downloaded through an authenticated WordPress admin action. The GitHub artifact URL/token is not exposed to the browser.
+- Build rows are associated with the WordPress user who started them. Download/status actions verify the same owner and administrator capability.
+- GitHub artifacts expire according to the workflow retention policy; the current GlowHit workflow retains artifacts for 14 days.
+- Download is an artifact ZIP containing APK output(s); extract the ZIP to install the APK.
+
+### Current limitations — do not mistake these for completed SaaS functionality
+- The current Flutter workflow builds the existing GlowHit app with its existing package identity. It does not yet inject unique tenant branding/package IDs or generate a separate app runtime per customer.
+- The current GitHub connection is an initial single-site administrator integration using a repository-scoped fine-grained PAT. It is not yet the final central GitHub App control plane.
+- A WordPress site administrator and hosting operator can access that site's database/files. Protect WordPress admin accounts, hosting panel, backups and `wp-config.php`; no plugin can protect secrets from a fully compromised hosting account.
+- Before enabling shared multi-user SaaS on one WordPress installation, replace this local admin boundary with central tenant-scoped authorization and per-tenant GitHub App installations/credentials.
+- Configure the repository as private if source-code confidentiality is required. A public repository can be read by anyone even when the token itself is restricted.
