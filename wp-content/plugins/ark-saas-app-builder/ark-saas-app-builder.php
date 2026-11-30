@@ -13,5 +13,6 @@ define('ARK_SAAS_AB_FILE', __FILE__);
 define('ARK_SAAS_AB_DIR', plugin_dir_path(__FILE__));
 define('ARK_SAAS_AB_URL', plugin_dir_url(__FILE__));
 require_once ARK_SAAS_AB_DIR . 'includes/class-ark-saas-app-builder.php';
+require_once ARK_SAAS_AB_DIR . 'includes/class-ark-saas-github-builds.php';
 register_activation_hook(__FILE__, ['ARK_SaaS_App_Builder', 'activate']);
 add_action('plugins_loaded', ['ARK_SaaS_App_Builder', 'instance']);
