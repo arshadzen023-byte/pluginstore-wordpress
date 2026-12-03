@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ARK GlowHit Native Commerce Bridge
  * Description: Unified secure native commerce API for GlowHit Flutter: customer auth, addresses, orders, wishlist, payment configuration and UPI proof submission.
- * Version: 2.2.4
+ * Version: 2.3.0
  * Author: ARK
  * Requires PHP: 8.0
  * Requires Plugins: woocommerce
@@ -94,6 +94,25 @@ final class ARK_Native_API_Bridge {
             'callback' => [$this, 'account_downloads'],
             'permission_callback' => [$this, 'authorize'],
         ]);
+        // WordPress content APIs: published posts/pages are public; the
+        // complete Media Library is administrator-only and uses the same
+        // verified customer JWT + manage_options capability as ARK Designer.
+        register_rest_route(self::NS, '/content/posts', [
+            'methods' => 'GET',
+            'callback' => [$this, 'content_posts'],
+            'permission_callback' => '__return_true',
+        ]);
+        register_rest_route(self::NS, '/content/pages', [
+            'methods' => 'GET',
+            'callback' => [$this, 'content_pages'],
+            'permission_callback' => '__return_true',
+        ]);
+        register_rest_route(self::NS, '/content/media', [
+            'methods' => 'GET',
+            'callback' => [$this, 'content_media'],
+            'permission_callback' => [$this, 'authorize_admin'],
+        ]);
+
         register_rest_route(self::NS, '/product-data/(?P<id>\\d+)', [
             'methods' => 'GET',
             'callback' => [$this, 'native_product_data'],
@@ -176,12 +195,107 @@ final class ARK_Native_API_Bridge {
         ]);
     }
 
+    private function content_pagination($request) {
+        $page = max(1, absint($request->get_param('page')));
+        $per_page = absint($request->get_param('per_page'));
+        if ($per_page < 1) $per_page = 12;
+        $per_page = min(100, $per_page);
+        return [$page, $per_page];
+    }
+
+    private function content_item($post) {
+        $image_id = (int) get_post_thumbnail_id($post->ID);
+        $image = $image_id ? wp_get_attachment_image_url($image_id, 'large') : '';
+        return [
+            'id' => (int) $post->ID,
+            'type' => (string) $post->post_type,
+            'slug' => (string) $post->post_name,
+            'date' => get_post_time('c', true, $post),
+            'modified' => get_post_modified_time('c', true, $post),
+            'link' => get_permalink($post),
+            'title' => get_the_title($post),
+            'excerpt' => apply_filters('the_excerpt', $post->post_excerpt),
+            'content' => apply_filters('the_content', $post->post_content),
+            'featured_media' => $image_id,
+            'featured_image' => $image ? esc_url_raw($image) : '',
+        ];
+    }
+
+    private function query_public_content($request, $post_type) {
+        list($page, $per_page) = $this->content_pagination($request);
+        $search = sanitize_text_field((string) $request->get_param('search'));
+        $args = [
+            'post_type' => $post_type,
+            'post_status' => 'publish',
+            'posts_per_page' => $per_page,
+            'paged' => $page,
+            'orderby' => 'date',
+            'order' => 'DESC',
+            'no_found_rows' => false,
+            'ignore_sticky_posts' => true,
+        ];
+        if ($search !== '') $args['s'] = $search;
+        $query = new WP_Query($args);
+        $items = array_map([$this, 'content_item'], $query->posts);
+        $response = rest_ensure_response($items);
+        $response->header('X-WP-Total', (int) $query->found_posts);
+        $response->header('X-WP-TotalPages', (int) $query->max_num_pages);
+        return $response;
+    }
+
+    public function content_posts($request) {
+        return $this->query_public_content($request, 'post');
+    }
+
+    public function content_pages($request) {
+        return $this->query_public_content($request, 'page');
+    }
+
+    public function content_media($request) {
+        list($page, $per_page) = $this->content_pagination($request);
+        $search = sanitize_text_field((string) $request->get_param('search'));
+        $args = [
+            'post_type' => 'attachment',
+            'post_status' => 'inherit',
+            'posts_per_page' => $per_page,
+            'paged' => $page,
+            'orderby' => 'date',
+            'order' => 'DESC',
+            'no_found_rows' => false,
+        ];
+        if ($search !== '') $args['s'] = $search;
+        $query = new WP_Query($args);
+        $items = [];
+        foreach ($query->posts as $attachment) {
+            $url = wp_get_attachment_url($attachment->ID);
+            if (!$url) continue;
+            $meta = wp_get_attachment_metadata($attachment->ID);
+            $items[] = [
+                'id' => (int) $attachment->ID,
+                'title' => get_the_title($attachment),
+                'alt_text' => (string) get_post_meta($attachment->ID, '_wp_attachment_image_alt', true),
+                'url' => esc_url_raw($url),
+                'source_url' => esc_url_raw($url),
+                'mime_type' => (string) get_post_mime_type($attachment->ID),
+                'media_type' => wp_attachment_is_image($attachment->ID) ? 'image' : (strpos((string) get_post_mime_type($attachment->ID), 'video/') === 0 ? 'video' : 'file'),
+                'thumbnail' => wp_attachment_is_image($attachment->ID) ? esc_url_raw((string) wp_get_attachment_image_url($attachment->ID, 'medium')) : '',
+                'width' => is_array($meta) ? (int) ($meta['width'] ?? 0) : 0,
+                'height' => is_array($meta) ? (int) ($meta['height'] ?? 0) : 0,
+                'date' => get_post_time('c', true, $attachment),
+            ];
+        }
+        $response = rest_ensure_response($items);
+        $response->header('X-WP-Total', (int) $query->found_posts);
+        $response->header('X-WP-TotalPages', (int) $query->max_num_pages);
+        return $response;
+    }
+
     public function health($request) {
         $woocommerce_active = class_exists('WooCommerce') && function_exists('WC') && WC();
         return rest_ensure_response([
             'success' => true,
             'plugin' => 'ARK GlowHit Native Commerce Bridge',
-            'version' => '2.2.4',
+            'version' => '2.3.0',
             'woocommerce_active' => (bool) $woocommerce_active,
             'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : '',
             'routes' => [
