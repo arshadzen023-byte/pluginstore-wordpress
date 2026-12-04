@@ -63,10 +63,22 @@ final class ARK_NAB {
  }
  private function opts(){
   self::ensure_tenant_identity();
-  return wp_parse_args(get_option($this->key,[]),[
+  $stored=get_option($this->key,[]);
+  $o=wp_parse_args(is_array($stored)?$stored:[],[
    'app_name'=>get_bloginfo('name'),'package'=>self::generated_package(),'version'=>'1.0.0','version_code'=>'1',
    'app_icon_url'=>'','firebase_config_url'=>'','owner'=>'','repo'=>'','workflow'=>'flutter-release.yml','github_token'=>'','api_base'=>home_url('/wp-json/')
   ]);
+  // Migrate only the old generic defaults. Explicit customer package/workflow choices are preserved.
+  if(empty(get_option('ark_nab_package_identity_migrated')) && ($o['package']??'')==='com.ark.glowhit'){
+   $o['package']=self::generated_package();
+   update_option($this->key,$o,false);
+   update_option('ark_nab_package_identity_migrated',1,false);
+  }
+  if(($o['workflow']??'')==='build-android.yml'){
+   $o['workflow']='flutter-release.yml';
+   update_option($this->key,$o,false);
+  }
+  return $o;
  }
  function menu(){ add_menu_page('ARK Native App Builder','ARK App Builder','manage_options','ark-native-app-builder',[$this,'page'],'dashicons-smartphone',58); }
  function settings(){ register_setting('ark_nab_group',$this->key,[$this,'sanitize']); }
@@ -136,8 +148,6 @@ final class ARK_NAB {
         'inputs' => [
             'app_name' => $o['app_name'],
             'package_name' => $o['package'],
-            'version_name' => $o['version'],
-            'version_code' => $o['version_code'],
             'store_url' => home_url('/'),
             'app_icon_url' => $o['app_icon_url'],
             'tenant_id' => (string) get_option('ark_nab_tenant_id'),
