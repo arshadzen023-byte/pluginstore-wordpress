@@ -5,10 +5,12 @@ final class ARK_NAB {
  private $key='ark_nab_settings';
  static function instance(){ return self::$instance ?: (self::$instance=new self()); }
  static function activate(){
+  self::ensure_tenant_identity();
   if(!get_option('ark_nab_build_token')) add_option('ark_nab_build_token',wp_generate_password(48,false,false), '', false);
   if(!get_option('ark_nab_settings')) add_option('ark_nab_settings',['app_name'=>get_bloginfo('name'),'package'=>'com.ark.glowhit','version'=>'1.0.0','version_code'=>'1','owner'=>'','repo'=>'','workflow'=>'build-android.yml','github_token'=>'','api_base'=>home_url('/wp-json/')]);
  }
  private function __construct(){
+  self::ensure_tenant_identity();
   add_action('admin_menu',[$this,'menu']);
   add_action('admin_init',[$this,'settings']);
   add_action('admin_enqueue_scripts',[$this,'assets']);
@@ -37,15 +39,58 @@ final class ARK_NAB {
     });
   });");
  }
- private function opts(){ return wp_parse_args(get_option($this->key,[]),['app_name'=>'GlowHit','package'=>'com.ark.glowhit','version'=>'1.0.0','version_code'=>'1','app_icon_url'=>'','owner'=>'','repo'=>'','workflow'=>'build-android.yml','github_token'=>'','api_base'=>home_url('/wp-json/')]); }
+ private static function ensure_tenant_identity(){
+  foreach(['ark_nab_tenant_id','ark_nab_designer_id'] as $key){
+   $value=(string)get_option($key,'');
+   if(!preg_match('/^[a-f0-9-]{36}$/i',$value)) update_option($key,wp_generate_uuid4(),false);
+  }
+ }
+ private static function generated_package(){
+  $host=strtolower((string)parse_url(home_url('/'),PHP_URL_HOST));
+  $host=preg_replace('/^www\\./','',$host);
+  $labels=array_reverse(array_filter(explode('.',$host)));
+  $parts=[];
+  foreach($labels as $label){
+   $part=preg_replace('/[^a-z0-9_]/','_',strtolower($label));
+   if($part==='') continue;
+   if(!preg_match('/^[a-z]/',$part)) $part='s'.$part;
+   $parts[]=$part;
+  }
+  if(!$parts) $parts=['ark','store'];
+  $tenant=substr(str_replace('-','',(string)get_option('ark_nab_tenant_id','')),0,8);
+  $parts[]='glowhit_'.$tenant;
+  return implode('.',array_slice($parts,0,5));
+ }
+ private function opts(){
+  self::ensure_tenant_identity();
+  $stored=get_option($this->key,[]);
+  $o=wp_parse_args(is_array($stored)?$stored:[],[
+   'app_name'=>get_bloginfo('name'),'package'=>self::generated_package(),'version'=>'1.0.0','version_code'=>'1',
+   'app_icon_url'=>'','firebase_config_url'=>'','owner'=>'','repo'=>'','workflow'=>'flutter-release.yml','github_token'=>'','api_base'=>home_url('/wp-json/')
+  ]);
+  // Migrate only the old generic defaults. Explicit customer package/workflow choices are preserved.
+  if(empty(get_option('ark_nab_package_identity_migrated')) && ($o['package']??'')==='com.ark.glowhit'){
+   $o['package']=self::generated_package();
+   update_option($this->key,$o,false);
+   update_option('ark_nab_package_identity_migrated',1,false);
+  }
+  if(($o['workflow']??'')==='build-android.yml'){
+   $o['workflow']='flutter-release.yml';
+   update_option($this->key,$o,false);
+  }
+  return $o;
+ }
  function menu(){ add_menu_page('ARK Native App Builder','ARK App Builder','manage_options','ark-native-app-builder',[$this,'page'],'dashicons-smartphone',58); }
  function settings(){ register_setting('ark_nab_group',$this->key,[$this,'sanitize']); }
  function sanitize($in){
   $old=$this->opts(); $o=[];
   foreach(['app_name','version'] as $k) $o[$k]=sanitize_text_field($in[$k]??'');
-  $o['package']=preg_replace('/[^A-Za-z0-9_.]/','',$in['package']??'com.ark.app');
+  $package=strtolower(preg_replace('/[^A-Za-z0-9_.]/','',$in['package']??''));
+  $o['package']=preg_match('/^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,}$/',$package)?$package:self::generated_package();
   $o['version_code']=(string)max(1,absint($in['version_code']??1));
   $o['app_icon_url']=esc_url_raw($in['app_icon_url']??$old['app_icon_url']??'');
+  $firebase=esc_url_raw($in['firebase_config_url']??$old['firebase_config_url']??'');
+  $o['firebase_config_url']=$firebase;
   $o['owner']=sanitize_text_field($in['owner']??''); $o['repo']=sanitize_text_field($in['repo']??'');
   $o['workflow']=sanitize_file_name($in['workflow']??'build-android.yml');
   $o['api_base']=esc_url_raw($in['api_base']??home_url('/wp-json/'));
@@ -63,7 +108,7 @@ final class ARK_NAB {
   <div class="wrap"><h1>ARK Native App Builder</h1><p>Native Flutter Android app — no WebView.</p>
   <form method="post" action="options.php"><?php settings_fields('ark_nab_group'); ?>
   <table class="form-table">
-  <?php foreach(['app_name'=>'App Name','package'=>'Package Name','version'=>'Version Name','version_code'=>'Version Code','api_base'=>'WordPress REST API','owner'=>'GitHub Owner','repo'=>'GitHub Repository','workflow'=>'Workflow file'] as $k=>$label): ?>
+  <?php foreach(['app_name'=>'App Name','package'=>'Android Package ID','version'=>'Version Name','version_code'=>'Version Code','firebase_config_url'=>'Firebase google-services.json URL','api_base'=>'WordPress REST API','owner'=>'GitHub Owner','repo'=>'GitHub Repository','workflow'=>'Workflow file'] as $k=>$label): ?>
   <tr><th><?php echo esc_html($label); ?></th><td><input class="regular-text" name="<?php echo esc_attr($this->key.'['.$k.']'); ?>" value="<?php echo esc_attr($o[$k]); ?>"></td></tr>
   <?php endforeach; ?>
   <tr><th>Default Android App Icon</th><td>
@@ -103,11 +148,12 @@ final class ARK_NAB {
         'inputs' => [
             'app_name' => $o['app_name'],
             'package_name' => $o['package'],
-            'version_name' => $o['version'],
-            'version_code' => $o['version_code'],
             'store_url' => home_url('/'),
             'app_icon_url' => $o['app_icon_url'],
-            'build_id' => (string) time(),
+            'tenant_id' => (string) get_option('ark_nab_tenant_id'),
+            'designer_id' => (string) get_option('ark_nab_designer_id'),
+            'firebase_config_url' => (string) ($o['firebase_config_url'] ?? ''),
+            'build_id' => wp_generate_uuid4(),
         ],
     ];
 
@@ -143,12 +189,18 @@ final class ARK_NAB {
     update_option('ark_nab_last_build', [
         'url' => $link,
         'built_at' => current_time('mysql'),
+        'build_id' => $body['inputs']['build_id'],
+        'tenant_id' => $body['inputs']['tenant_id'],
+        'designer_id' => $body['inputs']['designer_id'],
+        'package' => $o['package'],
+        'store_url' => home_url('/'),
+        'initiated_by' => get_current_user_id(),
     ], false);
 
     return $link;
 }
  function routes(){
-  register_rest_route('ark-native/v1','/config',['methods'=>'GET','callback'=>function(){ $o=$this->opts(); return ['app_name'=>$o['app_name'],'app_icon_url'=>$o['app_icon_url'],'store_url'=>home_url('/'),'currency'=>function_exists('get_woocommerce_currency')?get_woocommerce_currency():'INR','sync_mode'=>'live','api_version'=>1]; },'permission_callback'=>'__return_true']);
+  register_rest_route('ark-native/v1','/config',['methods'=>'GET','callback'=>function(){ $o=$this->opts(); return ['app_name'=>$o['app_name'],'app_icon_url'=>$o['app_icon_url'],'store_url'=>home_url('/'),'tenant_id'=>get_option('ark_nab_tenant_id'),'designer_id'=>get_option('ark_nab_designer_id'),'currency'=>function_exists('get_woocommerce_currency')?get_woocommerce_currency():'INR','sync_mode'=>'live','api_version'=>2]; },'permission_callback'=>'__return_true']);
   register_rest_route('ark-native/v1','/build-artifact',['methods'=>'POST','callback'=>[$this,'artifact'],'permission_callback'=>'__return_true']);
  }
  
