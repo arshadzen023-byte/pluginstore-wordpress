@@ -24,8 +24,12 @@ final class ARK_NAB {
         if (!get_option('ark_nab_tenant_id')) {
             add_option('ark_nab_tenant_id', wp_generate_uuid4(), '', false);
         }
-        if (!get_option('ark_nab_designer_id')) {
-            add_option('ark_nab_designer_id', wp_generate_uuid4(), '', false);
+        // The Designer plugin owns the stable store-owner UUID. Keep a compatible
+        // fallback option name only when Designer has not been activated yet.
+        if (class_exists('ARK_App_Designer') && method_exists('ARK_App_Designer', 'ensure_owner_uuid')) {
+            ARK_App_Designer::ensure_owner_uuid();
+        } elseif (!get_option('ark_app_designer_owner_uuid')) {
+            add_option('ark_app_designer_owner_uuid', wp_generate_uuid4(), '', false);
         }
         if (!get_option('ark_nab_settings')) {
             add_option('ark_nab_settings', [
@@ -208,7 +212,9 @@ final class ARK_NAB {
         set_transient('ark_nab_rate_' . absint($user_id), 1, 10 * MINUTE_IN_SECONDS);
 
         $tenant_id = (string) get_option('ark_nab_tenant_id');
-        $designer_id = (string) get_option('ark_nab_designer_id');
+        $designer_id = class_exists('ARK_App_Designer') && method_exists('ARK_App_Designer', 'ensure_owner_uuid')
+            ? (string) ARK_App_Designer::ensure_owner_uuid()
+            : (string) get_option('ark_app_designer_owner_uuid', '');
         if (!wp_is_uuid($tenant_id) || !wp_is_uuid($designer_id)) {
             return new WP_Error('tenant_identity', 'This store has an invalid tenant or Designer identity. Reactivate the plugin or contact support.');
         }
