@@ -76,10 +76,39 @@ final class ARK_Central_Build_Broker {
         add_action('admin_menu', [$this, 'admin_menu']);
     }
 
+    /**
+     * Resolve platform-only GitHub settings. Prefer the documented broker constants,
+     * while accepting the existing ARK_SAAS_* wp-config.php names used by pluginstore.shop.
+     * Credentials are never returned to REST responses or customer-side code.
+     */
+    private function github_setting($name, $legacy_name = '') {
+        if (defined($name) && constant($name) !== '') return constant($name);
+        if ($legacy_name && defined($legacy_name) && constant($legacy_name) !== '') return constant($legacy_name);
+        return '';
+    }
+
+    private function github_token() {
+        return $this->github_setting('$this->github_token()', 'ARK_SAAS_GITHUB_TOKEN');
+    }
+
+    private function github_owner() {
+        return $this->github_setting('$this->github_owner()', 'ARK_SAAS_GITHUB_OWNER');
+    }
+
+    private function github_repo() {
+        return $this->github_setting('$this->github_repo()', 'ARK_SAAS_GITHUB_REPO');
+    }
+
+    private function github_workflow() {
+        return $this->github_setting('ARK_BUILD_BROKER_GITHUB_WORKFLOW', 'ARK_SAAS_GITHUB_WORKFLOW') ?: 'flutter-release.yml';
+    }
+
+    private function github_ref() {
+        return $this->github_setting('ARK_BUILD_BROKER_GITHUB_REF', 'ARK_SAAS_GITHUB_REF') ?: 'main';
+    }
+
     private function github_ready() {
-        return defined('ARK_BUILD_BROKER_GITHUB_TOKEN') && ARK_BUILD_BROKER_GITHUB_TOKEN
-            && defined('ARK_BUILD_BROKER_GITHUB_OWNER') && ARK_BUILD_BROKER_GITHUB_OWNER
-            && defined('ARK_BUILD_BROKER_GITHUB_REPO') && ARK_BUILD_BROKER_GITHUB_REPO;
+        return $this->github_token() !== '' && $this->github_owner() !== '' && $this->github_repo() !== '';
     }
 
     public function routes() {
@@ -181,10 +210,9 @@ final class ARK_Central_Build_Broker {
         ], ['%s','%s','%d','%s','%s','%s','%s','%s']);
         if (!$saved) return new WP_Error('ark_broker_storage', 'Central broker could not create the build record.', ['status' => 500]);
 
-        $owner = rawurlencode(ARK_BUILD_BROKER_GITHUB_OWNER);
-        $repo = rawurlencode(ARK_BUILD_BROKER_GITHUB_REPO);
-        $workflow = defined('ARK_BUILD_BROKER_GITHUB_WORKFLOW') && ARK_BUILD_BROKER_GITHUB_WORKFLOW
-            ? ARK_BUILD_BROKER_GITHUB_WORKFLOW : 'flutter-release.yml';
+        $owner = rawurlencode($this->github_owner());
+        $repo = rawurlencode($this->github_repo());
+        $workflow = $this->github_workflow();
         $dispatch_url = sprintf('https://api.github.com/repos/%s/%s/actions/workflows/%s/dispatches', $owner, $repo, rawurlencode($workflow));
         $inputs = [
             'store_url' => $store_url,
@@ -201,11 +229,11 @@ final class ARK_Central_Build_Broker {
             'headers' => [
                 'Accept' => 'application/vnd.github+json',
                 'Content-Type' => 'application/json',
-                'Authorization' => 'Bearer ' . ARK_BUILD_BROKER_GITHUB_TOKEN,
+                'Authorization' => 'Bearer ' . $this->github_token(),
                 'X-GitHub-Api-Version' => '2022-11-28',
                 'User-Agent' => 'ARK-Central-Build-Broker',
             ],
-            'body' => wp_json_encode(['ref' => 'main', 'inputs' => $inputs]),
+            'body' => wp_json_encode(['ref' => $this->github_ref(), 'inputs' => $inputs]),
         ]);
         if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 204) {
             $wpdb->update($this->builds, ['status' => 'dispatch_failed', 'updated_at' => gmdate('Y-m-d H:i:s')], ['build_id' => $build_id], ['%s','%s'], ['%s']);
@@ -237,12 +265,12 @@ final class ARK_Central_Build_Broker {
 
         // Resolve the exact Actions run by its immutable build UUID; never use a global latest-run pointer.
         if ($this->github_ready() && (in_array($row['status'], ['dispatching','queued','in_progress'], true) || ($row['status'] === 'success' && empty($row['artifact_id'])))) {
-            $owner = rawurlencode(ARK_BUILD_BROKER_GITHUB_OWNER);
-            $repo = rawurlencode(ARK_BUILD_BROKER_GITHUB_REPO);
+            $owner = rawurlencode($this->github_owner());
+            $repo = rawurlencode($this->github_repo());
             $runs_url = sprintf('https://api.github.com/repos/%s/%s/actions/runs?event=workflow_dispatch&branch=main&per_page=100', $owner, $repo);
             $runs_response = wp_remote_get($runs_url, ['timeout' => 20, 'headers' => [
                 'Accept' => 'application/vnd.github+json',
-                'Authorization' => 'Bearer ' . ARK_BUILD_BROKER_GITHUB_TOKEN,
+                'Authorization' => 'Bearer ' . $this->github_token(),
                 'X-GitHub-Api-Version' => '2022-11-28',
                 'User-Agent' => 'ARK-Central-Build-Broker',
             ]]);
@@ -258,7 +286,7 @@ final class ARK_Central_Build_Broker {
                         $artifacts_url = sprintf('https://api.github.com/repos/%s/%s/actions/runs/%d/artifacts', $owner, $repo, $run_id);
                         $artifacts_response = wp_remote_get($artifacts_url, ['timeout' => 20, 'headers' => [
                             'Accept' => 'application/vnd.github+json',
-                            'Authorization' => 'Bearer ' . ARK_BUILD_BROKER_GITHUB_TOKEN,
+                            'Authorization' => 'Bearer ' . $this->github_token(),
                             'X-GitHub-Api-Version' => '2022-11-28',
                             'User-Agent' => 'ARK-Central-Build-Broker',
                         ]]);
@@ -310,15 +338,15 @@ final class ARK_Central_Build_Broker {
         if ($row->status !== 'success' || !absint($row->artifact_id)) {
             return new WP_Error('ark_broker_artifact_unavailable', 'The APK artifact is not ready or has expired.', ['status' => 409]);
         }
-        $owner = rawurlencode(ARK_BUILD_BROKER_GITHUB_OWNER);
-        $repo = rawurlencode(ARK_BUILD_BROKER_GITHUB_REPO);
+        $owner = rawurlencode($this->github_owner());
+        $repo = rawurlencode($this->github_repo());
         $url = sprintf('https://api.github.com/repos/%s/%s/actions/artifacts/%d/zip', $owner, $repo, absint($row->artifact_id));
         $response = wp_remote_get($url, [
             'timeout' => 20,
             'redirection' => 0,
             'headers' => [
                 'Accept' => 'application/vnd.github+json',
-                'Authorization' => 'Bearer ' . ARK_BUILD_BROKER_GITHUB_TOKEN,
+                'Authorization' => 'Bearer ' . $this->github_token(),
                 'X-GitHub-Api-Version' => '2022-11-28',
                 'User-Agent' => 'ARK-Central-Build-Broker',
             ],
