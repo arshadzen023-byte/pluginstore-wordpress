@@ -305,7 +305,7 @@ final class ARK_NAB {
         if (empty($o['broker_url']) || empty($o['broker_secret'])) return;
         global $wpdb;
         $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT build_id FROM {$this->table} WHERE tenant_id = %s AND user_id = %d AND status IN ('dispatch_requested','queued','in_progress') ORDER BY id DESC LIMIT 10",
+            "SELECT build_id FROM {$this->table} WHERE tenant_id = %s AND user_id = %d AND status IN ('dispatch_requested','queued','in_progress','success') ORDER BY id DESC LIMIT 10",
             get_option('ark_nab_tenant_id'), absint($user_id)
         ));
         if (!$rows) return;
