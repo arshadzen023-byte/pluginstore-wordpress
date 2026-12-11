@@ -1,0 +1,47 @@
+name: ARK Native App Builder PHP
+
+on:
+  pull_request:
+    paths:
+      - "wp-content/plugins/ark-native-app-builder/**"
+      - ".github/workflows/ark-native-app-builder-php.yml"
+  push:
+    branches:
+      - "feat/ark-public-saas-app-builder-2026-12-11"
+    paths:
+      - "wp-content/plugins/ark-native-app-builder/**"
+      - ".github/workflows/ark-native-app-builder-php.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  php-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          tools: none
+      - name: PHP syntax check
+        shell: bash
+        run: |
+          set -euo pipefail
+          find wp-content/plugins/ark-native-app-builder -type f -name '*.php' -print0 | while IFS= read -r -d '' file; do
+            php -l "$file"
+          done
+      - name: Verify tenant build contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          f="wp-content/plugins/ark-native-app-builder/includes/class-ark-nab.php"
+          grep -q "tenant_id" "$f"
+          grep -q "designer_id" "$f"
+          grep -q "wp_generate_uuid4" "$f"
+          grep -q "workflow_dispatch" "$f" || grep -q "actions/workflows" "$f"
+          grep -q "WHERE tenant_id = %s AND user_id = %d" "$f"
+          grep -q "manage_woocommerce" "$f"
+          ! grep -q "update_option('ark_nab_last_build'" "$f"
+          echo "Tenant-scoped builder contract verified."
