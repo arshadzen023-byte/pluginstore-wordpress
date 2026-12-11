@@ -18,7 +18,7 @@ $checks = [
     'broker rejects replayed nonces' => strpos($broker, '$this->nonces') !== false && strpos($broker, 'ark_broker_replay') !== false,
     'broker checks registered store and designer owner' => strpos($broker, 'hash_equals($tenant->designer_id, $designer_id)') !== false,
     'broker persists initiating user identity' => strpos($broker, 'initiating_user_id') !== false,
-    'artifact download requires successful build' => strpos($broker, "$row->status !== 'success'") !== false,
+    'artifact download requires successful build' => strpos($broker, '$row->status !== \'success\'') !== false,
     'builder sends broker requests, not GitHub credentials' => strpos($builder, 'broker_secret') !== false && strpos($builder, 'github_token') === false && strpos($builder, 'api.github.com') === false,
     'builder enforces tenant and initiating user ownership' => strpos($builder, 'WHERE tenant_id = %s AND user_id = %d') !== false,
     'designer exposes stable owner UUID' => strpos($designer, 'ark_app_designer_owner_uuid') !== false && strpos($designer, 'ensure_owner_uuid') !== false,
