@@ -19,8 +19,11 @@ $checks = [
     'broker checks registered store and designer owner' => strpos($broker, 'hash_equals($tenant->designer_id, $designer_id)') !== false,
     'broker persists initiating user identity' => strpos($broker, 'initiating_user_id') !== false,
     'artifact download requires successful build' => strpos($broker, '$row->status !== \'success\'') !== false,
+    'broker validates customer asset origins' => strpos($broker, 'valid_store_asset_url') !== false,
+    'broker download is tenant authenticated' => strpos($broker, "'/download/(?P<build_id>") !== false && strpos($broker, 'initiating_user_id') !== false,
     'builder sends broker requests, not GitHub credentials' => strpos($builder, 'broker_secret') !== false && strpos($builder, 'github_token') === false && strpos($builder, 'api.github.com') === false,
     'builder enforces tenant and initiating user ownership' => strpos($builder, 'WHERE tenant_id = %s AND user_id = %d') !== false,
+    'builder exposes authenticated APK download action' => strpos($builder, 'admin_post_ark_nab_download') !== false && strpos($builder, 'check_admin_referer(\'ark_nab_download_') !== false,
     'designer exposes stable owner UUID' => strpos($designer, 'ark_app_designer_owner_uuid') !== false && strpos($designer, 'ensure_owner_uuid') !== false,
 ];
 
