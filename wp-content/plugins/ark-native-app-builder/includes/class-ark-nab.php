@@ -290,14 +290,46 @@ final class ARK_NAB {
     }
 
     private function refresh_build_statuses($user_id) {
-        // Build state is owned by the central broker; local history remains tenant/user scoped.
+        // The broker owns GitHub credentials and canonical run state. The store only
+        // asks for builds belonging to this tenant and initiating WordPress user.
+        $o = $this->opts();
+        if (empty($o['broker_url']) || empty($o['broker_secret'])) return;
         global $wpdb;
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT build_id FROM {$this->table} WHERE tenant_id = %s AND user_id = %d AND status IN ('dispatch_requested','queued','in_progress') ORDER BY id DESC LIMIT 10",
             get_option('ark_nab_tenant_id'), absint($user_id)
         ));
         if (!$rows) return;
-
+        $broker = untrailingslashit($o['broker_url']);
+        $tenant_id = (string) get_option('ark_nab_tenant_id');
+        $signing_key = hash_hmac('sha256', $o['broker_secret'], wp_salt('auth'));
+        foreach ($rows as $row) {
+            $timestamp = (string) time();
+            $nonce = wp_generate_password(32, false, false);
+            $signature = hash_hmac('sha256', $timestamp . "\\n" . $nonce . "\\n", $signing_key);
+            $response = wp_remote_get($broker . '/builds/' . rawurlencode($row->build_id), [
+                'timeout' => 20,
+                'headers' => [
+                    'X-ARK-Tenant' => $tenant_id,
+                    'X-ARK-Timestamp' => $timestamp,
+                    'X-ARK-Nonce' => $nonce,
+                    'X-ARK-Signature' => $signature,
+                ],
+            ]);
+            if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) continue;
+            $data = json_decode(wp_remote_retrieve_body($response), true);
+            if (empty($data['build_id']) || $data['build_id'] !== $row->build_id) continue;
+            $status = sanitize_key($data['status'] ?? 'queued');
+            $workflow_url = esc_url_raw($data['workflow_url'] ?? 'https://pluginstore.shop/');
+            $wpdb->update($this->table, [
+                'status' => $status,
+                'workflow_url' => $workflow_url,
+            ], [
+                'build_id' => $row->build_id,
+                'tenant_id' => $tenant_id,
+                'user_id' => absint($user_id),
+            ], ['%s','%s'], ['%s','%s','%d']);
+        }
     }
 
     public function routes() {
