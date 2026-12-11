@@ -58,7 +58,8 @@ final class ARK_NAB {
             UNIQUE KEY build_id (build_id),
             KEY tenant_user (tenant_id,user_id),
             KEY created_at (created_at)
-        ) {$charset};");
+        ) {$charset};
+        update_option('ark_nab_schema_version', '2', false);
     }
 
     private function __construct() {
@@ -68,6 +69,11 @@ final class ARK_NAB {
         add_action('admin_init', [$this, 'settings']);
         add_action('rest_api_init', [$this, 'routes']);
         add_shortcode('ark_app_builder', [$this, 'shortcode']);
+        add_action('admin_init', [$this, 'maybe_upgrade']);
+    }
+
+    public function maybe_upgrade() {
+        if (get_option('ark_nab_schema_version') !== '2') self::activate();
     }
 
     private function opts() {
@@ -258,6 +264,7 @@ final class ARK_NAB {
     }
 
     private function render_history($user_id) {
+        $this->refresh_build_statuses($user_id);
         global $wpdb;
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT build_id, app_name, package_name, status, workflow_url, created_at FROM {$this->table} WHERE tenant_id = %s AND user_id = %d ORDER BY id DESC LIMIT 20",
@@ -269,6 +276,30 @@ final class ARK_NAB {
             echo '<tr><td><code>' . esc_html($row->build_id) . '</code></td><td>' . esc_html($row->app_name) . '</td><td><code>' . esc_html($row->package_name) . '</code></td><td>' . esc_html($row->status) . '</td><td>' . esc_html($row->created_at) . '</td><td><a target="_blank" rel="noopener" href="' . esc_url($row->workflow_url) . '">GitHub Actions</a></td></tr>';
         }
         echo '</tbody></table>';
+    }
+
+    private function refresh_build_statuses($user_id) {
+        $o = $this->opts();
+        if (!$o['owner'] || !$o['repo'] || !$o['github_token']) return;
+        global $wpdb;
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT build_id FROM {$this->table} WHERE tenant_id = %s AND user_id = %d AND status IN ('dispatch_requested','queued','in_progress') ORDER BY id DESC LIMIT 10",
+            get_option('ark_nab_tenant_id'), absint($user_id)
+        ));
+        if (!$rows) return;
+        $url = sprintf('https://api.github.com/repos/%s/%s/actions/runs?event=workflow_dispatch&branch=main&per_page=100', rawurlencode($o['owner']), rawurlencode($o['repo']));
+        $response = wp_remote_get($url, ['timeout' => 20, 'headers' => ['Accept' => 'application/vnd.github+json', 'Authorization' => 'Bearer ' . $o['github_token'], 'X-GitHub-Api-Version' => '2022-11-28', 'User-Agent' => 'ARK-Native-App-Builder']]);
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) return;
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        foreach (($data['workflow_runs'] ?? []) as $run) {
+            $title = (string) ($run['display_title'] ?? '');
+            foreach ($rows as $row) {
+                if (strpos($title, $row->build_id) === false) continue;
+                $status = sanitize_key($run['status'] ?? 'queued');
+                if ($status === 'completed') $status = sanitize_key($run['conclusion'] ?? 'completed');
+                $wpdb->update($this->table, ['status' => $status, 'workflow_url' => esc_url_raw($run['html_url'] ?? '')], ['build_id' => $row->build_id, 'tenant_id' => get_option('ark_nab_tenant_id'), 'user_id' => absint($user_id)], ['%s','%s'], ['%s','%s','%d']);
+            }
+        }
     }
 
     public function routes() {
