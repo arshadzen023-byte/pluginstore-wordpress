@@ -72,6 +72,7 @@ final class ARK_NAB {
         add_action('rest_api_init', [$this, 'routes']);
         add_shortcode('ark_app_builder', [$this, 'shortcode']);
         add_action('admin_init', [$this, 'maybe_upgrade']);
+        add_action('admin_post_ark_nab_download', [$this, 'download_build']);
     }
 
     public function maybe_upgrade() {
@@ -284,7 +285,15 @@ final class ARK_NAB {
         if (!$rows) { echo '<p>No builds yet.</p>'; return; }
         echo '<table class="widefat striped"><thead><tr><th>Build ID</th><th>App</th><th>Package</th><th>Status</th><th>Created (UTC)</th><th>Actions</th></tr></thead><tbody>';
         foreach ($rows as $row) {
-            echo '<tr><td><code>' . esc_html($row->build_id) . '</code></td><td>' . esc_html($row->app_name) . '</td><td><code>' . esc_html($row->package_name) . '</code></td><td>' . esc_html($row->status) . '</td><td>' . esc_html($row->created_at) . '</td><td><a target="_blank" rel="noopener" href="' . esc_url($row->workflow_url) . '">GitHub Actions</a></td></tr>';
+            echo '<tr><td><code>' . esc_html($row->build_id) . '</code></td><td>' . esc_html($row->app_name) . '</td><td><code>' . esc_html($row->package_name) . '</code></td><td>' . esc_html($row->status) . '</td><td>' . esc_html($row->created_at) . '</td><td>';
+            if (!empty($row->workflow_url)) echo '<a target="_blank" rel="noopener" href="' . esc_url($row->workflow_url) . '">GitHub Actions</a> ';
+            if ($row->status === 'success') {
+                echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" style="display:inline">';
+                echo '<input type="hidden" name="action" value="ark_nab_download"><input type="hidden" name="build_id" value="' . esc_attr($row->build_id) . '">';
+                wp_nonce_field('ark_nab_download_' . $row->build_id);
+                echo '<button type="submit" class="button button-primary">Download APK ZIP</button></form>';
+            }
+            echo '</td></tr>';
         }
         echo '</tbody></table>';
     }
@@ -330,6 +339,51 @@ final class ARK_NAB {
                 'user_id' => absint($user_id),
             ], ['%s','%s'], ['%s','%s','%d']);
         }
+    }
+
+    public function download_build() {
+        if (!$this->can_build()) wp_die(esc_html__('You are not allowed to download this build.', 'ark-nab'), 403);
+        $build_id = sanitize_text_field(wp_unslash($_POST['build_id'] ?? ''));
+        if (!wp_is_uuid($build_id)) wp_die(esc_html__('Invalid build ID.', 'ark-nab'), 400);
+        check_admin_referer('ark_nab_download_' . $build_id);
+        $o = $this->opts();
+        $tenant_id = (string) get_option('ark_nab_tenant_id');
+        global $wpdb;
+        $owned = $wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$this->table} WHERE tenant_id = %s AND user_id = %d AND build_id = %s AND status = 'success' LIMIT 1",
+            $tenant_id, get_current_user_id(), $build_id
+        ));
+        if (!$owned) wp_die(esc_html__('Build not found or not owned by this user.', 'ark-nab'), 404);
+        if (empty($o['broker_url']) || empty($o['broker_secret'])) wp_die(esc_html__('Central Broker is not configured.', 'ark-nab'), 503);
+
+        $broker = untrailingslashit($o['broker_url']);
+        $route = '/ark-build-broker/v1/download/' . $build_id;
+        $body = wp_json_encode(['initiating_user_id' => get_current_user_id()]);
+        $timestamp = (string) time();
+        $nonce = wp_generate_password(32, false, false);
+        $signing_key = hash_hmac('sha256', $o['broker_secret'], wp_salt('auth'));
+        $signature = hash_hmac('sha256', 'POST' . "\n" . $route . "\n" . $timestamp . "\n" . $nonce . "\n" . $body, $signing_key);
+        $response = wp_remote_post($broker . '/download/' . rawurlencode($build_id), [
+            'timeout' => 25,
+            'headers' => [
+                'Content-Type' => 'application/json',
+                'X-ARK-Tenant' => $tenant_id,
+                'X-ARK-Timestamp' => $timestamp,
+                'X-ARK-Nonce' => $nonce,
+                'X-ARK-Signature' => $signature,
+            ],
+            'body' => $body,
+        ]);
+        if (is_wp_error($response)) wp_die(esc_html($response->get_error_message()), 502);
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        $download_url = esc_url_raw($data['download_url'] ?? '');
+        $parts = wp_parse_url($download_url);
+        if (wp_remote_retrieve_response_code($response) !== 200 || empty($parts['host']) || strtolower($parts['scheme'] ?? '') !== 'https') {
+            $message = sanitize_text_field($data['message'] ?? 'APK artifact is not available yet.');
+            wp_die(esc_html($message), 502);
+        }
+        wp_redirect($download_url, 302, 'ARK Central Build Broker');
+        exit;
     }
 
     public function routes() {
