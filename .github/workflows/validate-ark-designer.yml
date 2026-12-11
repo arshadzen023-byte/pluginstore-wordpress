@@ -54,6 +54,7 @@ jobs:
           zip -r ../../dist/ark-build-broker-0.1.0.zip ark-build-broker
           zip -r ../../dist/ark-woo-product-promo-slider-1.1.2.zip ark-woo-product-promo-slider
       - name: Publish installable ZIP downloads
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
