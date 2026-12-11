@@ -93,6 +93,11 @@ final class ARK_Central_Build_Broker {
             'callback' => [$this, 'status'],
             'permission_callback' => '__return_true',
         ]);
+        register_rest_route(self::NS, '/download/(?P<build_id>[a-f0-9-]{36})', [
+            'methods' => 'POST',
+            'callback' => [$this, 'download'],
+            'permission_callback' => '__return_true',
+        ]);
     }
 
     private function authenticate(WP_REST_Request $request) {
@@ -270,6 +275,53 @@ final class ARK_Central_Build_Broker {
             ), ARRAY_A);
         }
         return rest_ensure_response($row);
+    }
+
+    public function download(WP_REST_Request $request) {
+        global $wpdb;
+        if (!$this->github_ready()) return new WP_Error('ark_broker_unconfigured', 'Central GitHub credential is not configured.', ['status' => 503]);
+        $tenant = $this->authenticate($request);
+        if (is_wp_error($tenant)) return $tenant;
+        $build_id = sanitize_text_field($request['build_id']);
+        $data = $request->get_json_params();
+        $user_id = absint($data['initiating_user_id'] ?? 0);
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT build_id, tenant_id, initiating_user_id, status, artifact_id FROM {$this->builds}
+             WHERE tenant_id = %s AND build_id = %s LIMIT 1",
+            $tenant->tenant_id, $build_id
+        ));
+        if (!$row || !$user_id || absint($row->initiating_user_id) !== $user_id) {
+            return new WP_Error('ark_broker_download_forbidden', 'This build does not belong to the authenticated store user.', ['status' => 403]);
+        }
+        if ($row->status !== 'success' || !absint($row->artifact_id)) {
+            return new WP_Error('ark_broker_artifact_unavailable', 'The APK artifact is not ready or has expired.', ['status' => 409]);
+        }
+        $owner = rawurlencode(ARK_BUILD_BROKER_GITHUB_OWNER);
+        $repo = rawurlencode(ARK_BUILD_BROKER_GITHUB_REPO);
+        $url = sprintf('https://api.github.com/repos/%s/%s/actions/artifacts/%d/zip', $owner, $repo, absint($row->artifact_id));
+        $response = wp_remote_get($url, [
+            'timeout' => 20,
+            'redirection' => 0,
+            'headers' => [
+                'Accept' => 'application/vnd.github+json',
+                'Authorization' => 'Bearer ' . ARK_BUILD_BROKER_GITHUB_TOKEN,
+                'X-GitHub-Api-Version' => '2022-11-28',
+                'User-Agent' => 'ARK-Central-Build-Broker',
+            ],
+        ]);
+        if (is_wp_error($response)) return $response;
+        $code = wp_remote_retrieve_response_code($response);
+        $download_url = wp_remote_retrieve_header($response, 'location');
+        if ($code !== 302 || !$download_url || !preg_match('#^https://#i', $download_url)) {
+            return new WP_Error('ark_broker_artifact_download', 'GitHub did not return a valid temporary artifact URL.', ['status' => 502]);
+        }
+        return rest_ensure_response([
+            'success' => true,
+            'build_id' => $build_id,
+            'download_url' => esc_url_raw($download_url),
+            'expires_in' => 60,
+            'file_name' => 'ark-customer-apk-' . $build_id . '.zip',
+        ]);
     }
 
     public function admin_menu() {
