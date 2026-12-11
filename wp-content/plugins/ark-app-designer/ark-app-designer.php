@@ -15,9 +15,11 @@ final class ARK_App_Designer {
     const DRAFT = 'ark_app_designer_draft';
     const REVISIONS = 'ark_app_designer_revisions';
     const GITHUB_SETTINGS = 'ark_app_designer_github_settings';
+    const OWNER_UUID = 'ark_app_designer_owner_uuid';
     const REST_NAMESPACE = 'ark-designer/v1';
 
     public function __construct() {
+        self::ensure_owner_uuid();
         add_action('admin_menu', [$this, 'admin_menu']);
         add_action('admin_enqueue_scripts', [$this, 'admin_assets']);
         add_action('rest_api_init', [$this, 'register_routes']);
@@ -28,6 +30,7 @@ final class ARK_App_Designer {
     }
 
     public static function activate() {
+        self::ensure_owner_uuid();
         if (get_option(self::PUBLISHED, null) === null) {
             update_option(self::PUBLISHED, self::default_config(), false);
         }
@@ -36,6 +39,19 @@ final class ARK_App_Designer {
         }
         self::create_live_slider_tables();
         update_option('ark_app_designer_live_slider_schema', 1, false);
+    }
+
+    /**
+     * Stable UUID for this WordPress installation's Designer owner.
+     * Shared with the Native App Builder; never derived from a transient build ID.
+     */
+    public static function ensure_owner_uuid() {
+        $owner_uuid = (string) get_option(self::OWNER_UUID, '');
+        if (!function_exists('wp_is_uuid') || !wp_is_uuid($owner_uuid)) {
+            $owner_uuid = wp_generate_uuid4();
+            update_option(self::OWNER_UUID, $owner_uuid, false);
+        }
+        return $owner_uuid;
     }
 
     public static function default_config() {
