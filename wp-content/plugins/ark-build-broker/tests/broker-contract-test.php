@@ -12,6 +12,8 @@ $designer = file_get_contents($designer_path);
 
 $checks = [
     'broker credential is server-configured' => strpos($broker, 'ARK_BUILD_BROKER_GITHUB_TOKEN') !== false,
+    'broker accepts existing platform ARK SaaS constants' => strpos($broker, 'ARK_SAAS_GITHUB_TOKEN') !== false && strpos($broker, 'ARK_SAAS_GITHUB_OWNER') !== false && strpos($broker, 'ARK_SAAS_GITHUB_REPO') !== false && strpos($broker, 'ARK_SAAS_GITHUB_WORKFLOW') !== false && strpos($broker, 'ARK_SAAS_GITHUB_REF') !== false,
+    'broker uses configured workflow ref for dispatch and lookup' => strpos($broker, "'ref' => $this->github_ref()") !== false && strpos($broker, "branch=' . rawurlencode($this->github_ref())") !== false,
     'broker dispatches workflow server-side' => strpos($broker, 'actions/workflows') !== false,
     'broker authenticates tenant HMAC' => strpos($broker, 'X-ARK-Signature') !== false || strpos($broker, 'x-ark-signature') !== false,
     'broker signature binds method and route' => strpos($broker, '$request->get_route()') !== false && strpos($broker, '$request->get_method()') !== false,
