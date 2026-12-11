@@ -12,6 +12,7 @@ on:
       - "feat/ark-public-saas-app-builder-2026-12-11"
     paths:
       - "wp-content/plugins/ark-native-app-builder/**"
+      - "wp-content/plugins/ark-build-broker/**"
       - ".github/workflows/ark-native-app-builder-php.yml"
 
 permissions:
