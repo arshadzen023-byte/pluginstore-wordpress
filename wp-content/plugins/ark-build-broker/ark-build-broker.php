@@ -372,6 +372,20 @@ final class ARK_Central_Build_Broker {
                 }
             }
         }
+        if (!empty($_POST['ark_broker_rotate'])) {
+            $tenant_id = sanitize_text_field(wp_unslash($_POST['tenant_id'] ?? ''));
+            check_admin_referer('ark_broker_rotate_' . $tenant_id);
+            if (wp_is_uuid($tenant_id)) {
+                $secret = wp_generate_password(56, false, false);
+                $secret_hash = hash_hmac('sha256', $secret, wp_salt('auth'));
+                $updated = $wpdb->update($this->tenants, ['secret_hash' => $secret_hash], ['tenant_id' => $tenant_id, 'status' => 'active'], ['%s'], ['%s','%s']);
+                if ($updated) {
+                    $notice = '<div class="notice notice-success"><p><strong>Broker Secret rotated.</strong> Replace the secret on the customer store now; it is shown only once: <code>' . esc_html($secret) . '</code></p></div>';
+                } else {
+                    $notice = '<div class="notice notice-error"><p>Could not rotate the secret. Check that the tenant is active.</p></div>';
+                }
+            }
+        }
         $rows = $wpdb->get_results("SELECT tenant_id, designer_id, store_url, status, created_at FROM {$this->tenants} ORDER BY id DESC LIMIT 100");
         echo '<div class="wrap"><h1>ARK Central Build Broker</h1>' . $notice;
         echo '<p>GitHub credential status: <strong>' . ($this->github_ready() ? 'Configured on server' : 'Missing server constants') . '</strong>. No GitHub token is stored in customer plugin settings.</p>';
@@ -383,7 +397,10 @@ final class ARK_Central_Build_Broker {
         submit_button('Register Store', 'primary', 'ark_broker_register');
         echo '</form><h2>Registered stores</h2><table class="widefat striped"><thead><tr><th>Store</th><th>Tenant</th><th>Designer Owner</th><th>Status</th><th>Created</th></tr></thead><tbody>';
         foreach ($rows as $row) {
-            echo '<tr><td>' . esc_html($row->store_url) . '</td><td><code>' . esc_html($row->tenant_id) . '</code></td><td><code>' . esc_html($row->designer_id) . '</code></td><td>' . esc_html($row->status) . '</td><td>' . esc_html($row->created_at) . '</td></tr>';
+            echo '<tr><td>' . esc_html($row->store_url) . '</td><td><code>' . esc_html($row->tenant_id) . '</code></td><td><code>' . esc_html($row->designer_id) . '</code></td><td>' . esc_html($row->status) . '</td><td>' . esc_html($row->created_at) . '</td><td>';
+            echo '<form method="post">';
+            wp_nonce_field('ark_broker_rotate_' . $row->tenant_id);
+            echo '<input type="hidden" name="tenant_id" value="' . esc_attr($row->tenant_id) . '"><button class="button" name="ark_broker_rotate" value="1" type="submit">Rotate Secret</button></form></td></tr>';
         }
         echo '</tbody></table></div>';
     }
