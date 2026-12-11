@@ -58,7 +58,7 @@ final class ARK_NAB {
             UNIQUE KEY build_id (build_id),
             KEY tenant_user (tenant_id,user_id),
             KEY created_at (created_at)
-        ) {$charset};
+        ) {$charset};");
         update_option('ark_nab_schema_version', '2', false);
     }
 
