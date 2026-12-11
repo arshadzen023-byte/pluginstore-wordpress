@@ -146,7 +146,8 @@ final class ARK_NAB {
             foreach (['owner' => 'GitHub owner', 'repo' => 'GitHub repository', 'workflow' => 'Workflow filename'] as $key => $label) {
                 echo '<p><label>' . esc_html($label) . '<br><input class="regular-text" name="' . esc_attr($this->key . '[' . $key . ']') . '" value="' . esc_attr($o[$key]) . '"></label></p>';
             }
-            echo '<p><label>GitHub Actions token (store administrator only)<br><input type="password" autocomplete="new-password" class="regular-text" name="' . esc_attr($this->key) . '[github_token]" placeholder="' . ($o['github_token'] ? 'Saved — enter to rotate' : 'Fine-grained token with Actions read/write') . '"></label></p>';
+            $token_placeholder = $o['github_token'] ? 'Saved — enter to rotate' : 'Fine-grained token with Actions read/write';
+            echo '<p><label>GitHub Actions token (store administrator only)<br><input type="password" autocomplete="new-password" class="regular-text" name="' . esc_attr($this->key . '[github_token]') . '" placeholder="' . esc_attr($token_placeholder) . '"></label></p>';
             submit_button('Save build connection');
             echo '<p class="description">This credential is stored only in this WordPress installation. Never paste it into app code, public JavaScript or a downloadable plugin package.</p></form>';
         }
