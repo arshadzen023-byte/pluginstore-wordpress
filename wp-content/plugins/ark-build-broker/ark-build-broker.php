@@ -112,7 +112,7 @@ final class ARK_Central_Build_Broker {
         if (!$tenant) return new WP_Error('ark_broker_tenant', 'Tenant is not registered or is disabled.', ['status' => 403]);
 
         $body = (string) $request->get_body();
-        $canonical = $timestamp . "\n" . $nonce . "\n" . $body;
+        $canonical = strtoupper($request->get_method()) . "\n" . $request->get_route() . "\n" . $timestamp . "\n" . $nonce . "\n" . $body;
         $expected = hash_hmac('sha256', $canonical, $tenant->secret_hash);
         if (!hash_equals($expected, $signature)) return new WP_Error('ark_broker_signature', 'Broker request signature is invalid.', ['status' => 401]);
 
