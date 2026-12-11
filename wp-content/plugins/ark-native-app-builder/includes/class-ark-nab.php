@@ -124,7 +124,7 @@ final class ARK_NAB {
             if (is_wp_error($result)) {
                 $message = '<div class="notice notice-error"><p>' . esc_html($result->get_error_message()) . '</p></div>';
             } else {
-                $message = '<div class="notice notice-success"><p>Build dispatched. <a target="_blank" rel="noopener" href="' . esc_url($result['url']) . '">Open GitHub Actions</a></p></div>';
+                $message = '<div class="notice notice-success"><p>Build dispatched. Build ID: <code>' . esc_html($result['build_id']) . '</code>. Track its status in Recent builds below.</p></div>';
             }
         }
         $o = $this->opts();
@@ -162,7 +162,7 @@ final class ARK_NAB {
             } else {
                 $result = $this->dispatch_build(wp_unslash($_POST), get_current_user_id());
                 if (is_wp_error($result)) echo '<p>' . esc_html($result->get_error_message()) . '</p>';
-                else echo '<p>Build dispatched. <a href="' . esc_url($result['url']) . '" target="_blank" rel="noopener">View build</a></p>';
+                else echo '<p>Build dispatched. Build ID: <code>' . esc_html($result['build_id']) . '</code>. Track its status below.</p>';
             }
         }
         echo '<form method="post"><input type="hidden" name="_ark_nab_nonce" value="' . esc_attr(wp_create_nonce('ark_nab_front_build')) . '">';
@@ -229,7 +229,7 @@ final class ARK_NAB {
             'app_name' => $app_name,
             'package_name' => $package,
             'status' => 'dispatching',
-            'workflow_url' => 'https://pluginstore.shop/',
+            'workflow_url' => '',
             'created_at' => current_time('mysql', true),
         ], ['%s','%s','%s','%d','%s','%s','%s','%s']);
         if (!$inserted) {
@@ -278,7 +278,7 @@ final class ARK_NAB {
         }
 
         $wpdb->update($this->table, ['status' => 'queued'], ['build_id' => $build_id, 'tenant_id' => $tenant_id, 'user_id' => absint($user_id)], ['%s'], ['%s','%s','%d']);
-        return ['build_id' => $build_id, 'url' => 'https://pluginstore.shop/'];
+        return ['build_id' => $build_id, 'url' => ''];
     }
 
     private function render_history($user_id) {
