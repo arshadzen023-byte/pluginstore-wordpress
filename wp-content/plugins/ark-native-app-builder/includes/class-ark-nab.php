@@ -77,6 +77,16 @@ final class ARK_NAB {
 
     public function maybe_upgrade() {
         if (get_option('ark_nab_schema_version') !== '2') self::activate();
+        if (get_option('ark_nab_broker_migration') !== '1') {
+            $settings = get_option($this->key, []);
+            if (!is_array($settings)) $settings = [];
+            // Remove legacy per-store GitHub credentials and direct-dispatch settings.
+            foreach (['github_token', 'owner', 'repo', 'workflow'] as $legacy_key) unset($settings[$legacy_key]);
+            if (empty($settings['broker_url'])) $settings['broker_url'] = 'https://pluginstore.shop/wp-json/ark-build-broker/v1';
+            if (!isset($settings['broker_secret'])) $settings['broker_secret'] = '';
+            update_option($this->key, $settings, false);
+            update_option('ark_nab_broker_migration', '1', false);
+        }
     }
 
     private function opts() {
@@ -105,14 +115,14 @@ final class ARK_NAB {
     public function sanitize($input) {
         if (!current_user_can('manage_options')) return $this->opts();
         $old = $this->opts();
-        $out = $old;
-        $out['app_name'] = sanitize_text_field($input['app_name'] ?? $old['app_name']);
-        $out['package'] = sanitize_text_field($input['package'] ?? $old['package']);
-        $out['version'] = sanitize_text_field($input['version'] ?? $old['version']);
-        $out['version_code'] = (string) max(1, absint($input['version_code'] ?? 1));
-        $out['broker_url'] = esc_url_raw($input['broker_url'] ?? $old['broker_url']);
-        if (!empty($input['broker_secret'])) $out['broker_secret'] = sanitize_text_field($input['broker_secret']);
-        return $out;
+        return [
+            'app_name' => sanitize_text_field($input['app_name'] ?? $old['app_name']),
+            'package' => sanitize_text_field($input['package'] ?? $old['package']),
+            'version' => sanitize_text_field($input['version'] ?? $old['version']),
+            'version_code' => (string) max(1, absint($input['version_code'] ?? 1)),
+            'broker_url' => esc_url_raw($input['broker_url'] ?? $old['broker_url']),
+            'broker_secret' => !empty($input['broker_secret']) ? sanitize_text_field($input['broker_secret']) : $old['broker_secret'],
+        ];
     }
 
     public function page() {
