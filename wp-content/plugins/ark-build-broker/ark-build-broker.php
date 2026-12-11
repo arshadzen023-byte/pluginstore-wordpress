@@ -131,6 +131,15 @@ final class ARK_Central_Build_Broker {
         return $tenant;
     }
 
+    private function valid_store_asset_url($asset_url, $store_url) {
+        if ($asset_url === '') return true;
+        $asset = wp_parse_url($asset_url);
+        $store = wp_parse_url($store_url);
+        return is_array($asset) && is_array($store)
+            && strtolower($asset['scheme'] ?? '') === 'https'
+            && strtolower($asset['host'] ?? '') === strtolower($store['host'] ?? '');
+    }
+
     public function dispatch(WP_REST_Request $request) {
         global $wpdb;
         if (!$this->github_ready()) return new WP_Error('ark_broker_unconfigured', 'Central GitHub credential is not configured on the platform server.', ['status' => 503]);
@@ -150,6 +159,11 @@ final class ARK_Central_Build_Broker {
         if (!wp_is_uuid($build_id) || !$user_id || $app_name === '' || strlen($app_name) > 48
             || !preg_match('/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$/', $package)) {
             return new WP_Error('ark_broker_payload', 'Build identity, app name or package ID is invalid.', ['status' => 400]);
+        }
+        $icon_url = esc_url_raw($data['app_icon_url'] ?? '');
+        $firebase_url = esc_url_raw($data['firebase_config_url'] ?? '');
+        if (!$this->valid_store_asset_url($icon_url, $store_url) || !$this->valid_store_asset_url($firebase_url, $store_url)) {
+            return new WP_Error('ark_broker_asset_origin', 'App icon and Firebase config must be HTTPS assets hosted on the registered customer store.', ['status' => 400]);
         }
         $existing = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$this->builds} WHERE build_id = %s", $build_id));
         if ($existing) return new WP_Error('ark_broker_duplicate', 'Build UUID already exists.', ['status' => 409]);
@@ -178,8 +192,8 @@ final class ARK_Central_Build_Broker {
             'package_name' => $package,
             'tenant_id' => $tenant->tenant_id,
             'designer_id' => $tenant->designer_id,
-            'app_icon_url' => esc_url_raw($data['app_icon_url'] ?? ''),
-            'firebase_config_url' => esc_url_raw($data['firebase_config_url'] ?? ''),
+            'app_icon_url' => $icon_url,
+            'firebase_config_url' => $firebase_url,
             'build_id' => $build_id,
         ];
         $response = wp_remote_post($dispatch_url, [
