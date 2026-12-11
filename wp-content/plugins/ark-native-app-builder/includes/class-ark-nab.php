@@ -234,7 +234,7 @@ final class ARK_NAB {
         $timestamp = (string) time();
         $nonce = wp_generate_password(32, false, false);
         $signing_key = hash_hmac('sha256', $o['broker_secret'], wp_salt('auth'));
-        $signature = hash_hmac('sha256', $timestamp . "\\n" . $nonce . "\\n" . $body, $signing_key);
+        $signature = hash_hmac('sha256', 'POST' . "\n" . '/ark-build-broker/v1/dispatch' . "\n" . $timestamp . "\n" . $nonce . "\n" . $body, $signing_key);
         $response = wp_remote_post($broker . '/dispatch', [
             'timeout' => 35,
             'headers' => [
@@ -306,7 +306,7 @@ final class ARK_NAB {
         foreach ($rows as $row) {
             $timestamp = (string) time();
             $nonce = wp_generate_password(32, false, false);
-            $signature = hash_hmac('sha256', $timestamp . "\\n" . $nonce . "\\n", $signing_key);
+            $signature = hash_hmac('sha256', 'GET' . "\n" . '/ark-build-broker/v1/builds/' . $row->build_id . "\n" . $timestamp . "\n" . $nonce . "\n", $signing_key);
             $response = wp_remote_get($broker . '/builds/' . rawurlencode($row->build_id), [
                 'timeout' => 20,
                 'headers' => [
