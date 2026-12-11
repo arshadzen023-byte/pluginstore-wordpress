@@ -88,15 +88,15 @@ final class ARK_Central_Build_Broker {
     }
 
     private function github_token() {
-        return $this->github_setting('$this->github_token()', 'ARK_SAAS_GITHUB_TOKEN');
+        return $this->github_setting('ARK_BUILD_BROKER_GITHUB_TOKEN', 'ARK_SAAS_GITHUB_TOKEN');
     }
 
     private function github_owner() {
-        return $this->github_setting('$this->github_owner()', 'ARK_SAAS_GITHUB_OWNER');
+        return $this->github_setting('ARK_BUILD_BROKER_GITHUB_OWNER', 'ARK_SAAS_GITHUB_OWNER');
     }
 
     private function github_repo() {
-        return $this->github_setting('$this->github_repo()', 'ARK_SAAS_GITHUB_REPO');
+        return $this->github_setting('ARK_BUILD_BROKER_GITHUB_REPO', 'ARK_SAAS_GITHUB_REPO');
     }
 
     private function github_workflow() {
@@ -267,7 +267,7 @@ final class ARK_Central_Build_Broker {
         if ($this->github_ready() && (in_array($row['status'], ['dispatching','queued','in_progress'], true) || ($row['status'] === 'success' && empty($row['artifact_id'])))) {
             $owner = rawurlencode($this->github_owner());
             $repo = rawurlencode($this->github_repo());
-            $runs_url = sprintf('https://api.github.com/repos/%s/%s/actions/runs?event=workflow_dispatch&branch=main&per_page=100', $owner, $repo);
+            $runs_url = sprintf('https://api.github.com/repos/%s/%s/actions/runs?event=workflow_dispatch&branch=' . rawurlencode($this->github_ref()) . '&per_page=100', $owner, $repo);
             $runs_response = wp_remote_get($runs_url, ['timeout' => 20, 'headers' => [
                 'Accept' => 'application/vnd.github+json',
                 'Authorization' => 'Bearer ' . $this->github_token(),
