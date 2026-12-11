@@ -215,6 +215,60 @@ final class ARK_Central_Build_Broker {
             $tenant->tenant_id, $build_id
         ), ARRAY_A);
         if (!$row) return new WP_Error('ark_broker_not_found', 'Build not found for this tenant.', ['status' => 404]);
+
+        // Resolve the exact Actions run by its immutable build UUID; never use a global latest-run pointer.
+        if ($this->github_ready() && in_array($row['status'], ['dispatching','queued','in_progress'], true)) {
+            $owner = rawurlencode(ARK_BUILD_BROKER_GITHUB_OWNER);
+            $repo = rawurlencode(ARK_BUILD_BROKER_GITHUB_REPO);
+            $runs_url = sprintf('https://api.github.com/repos/%s/%s/actions/runs?event=workflow_dispatch&branch=main&per_page=100', $owner, $repo);
+            $runs_response = wp_remote_get($runs_url, ['timeout' => 20, 'headers' => [
+                'Accept' => 'application/vnd.github+json',
+                'Authorization' => 'Bearer ' . ARK_BUILD_BROKER_GITHUB_TOKEN,
+                'X-GitHub-Api-Version' => '2022-11-28',
+                'User-Agent' => 'ARK-Central-Build-Broker',
+            ]]);
+            if (!is_wp_error($runs_response) && wp_remote_retrieve_response_code($runs_response) === 200) {
+                $runs_data = json_decode(wp_remote_retrieve_body($runs_response), true);
+                foreach (($runs_data['workflow_runs'] ?? []) as $run) {
+                    if (strpos((string) ($run['display_title'] ?? ''), $build_id) === false) continue;
+                    $status_value = sanitize_key($run['status'] ?? 'queued');
+                    if ($status_value === 'completed') $status_value = sanitize_key($run['conclusion'] ?? 'completed');
+                    $run_id = absint($run['id'] ?? 0);
+                    $artifact_id = 0;
+                    if ($status_value === 'success' && $run_id) {
+                        $artifacts_url = sprintf('https://api.github.com/repos/%s/%s/actions/runs/%d/artifacts', $owner, $repo, $run_id);
+                        $artifacts_response = wp_remote_get($artifacts_url, ['timeout' => 20, 'headers' => [
+                            'Accept' => 'application/vnd.github+json',
+                            'Authorization' => 'Bearer ' . ARK_BUILD_BROKER_GITHUB_TOKEN,
+                            'X-GitHub-Api-Version' => '2022-11-28',
+                            'User-Agent' => 'ARK-Central-Build-Broker',
+                        ]]);
+                        if (!is_wp_error($artifacts_response) && wp_remote_retrieve_response_code($artifacts_response) === 200) {
+                            $artifact_data = json_decode(wp_remote_retrieve_body($artifacts_response), true);
+                            foreach (($artifact_data['artifacts'] ?? []) as $artifact) {
+                                if (strpos((string) ($artifact['name'] ?? ''), $build_id) !== false && empty($artifact['expired'])) {
+                                    $artifact_id = absint($artifact['id'] ?? 0);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    $wpdb->update($this->builds, [
+                        'status' => $status_value,
+                        'workflow_run_id' => $run_id ?: null,
+                        'workflow_url' => esc_url_raw($run['html_url'] ?? ''),
+                        'artifact_id' => $artifact_id ?: null,
+                        'updated_at' => gmdate('Y-m-d H:i:s'),
+                    ], ['tenant_id' => $tenant->tenant_id, 'build_id' => $build_id], ['%s','%d','%s','%d','%s'], ['%s','%s']);
+                    break;
+                }
+            }
+            $row = $wpdb->get_row($wpdb->prepare(
+                "SELECT build_id, app_name, package_name, status, workflow_run_id, workflow_url, artifact_id, created_at
+                 FROM {$this->builds} WHERE tenant_id = %s AND build_id = %s LIMIT 1",
+                $tenant->tenant_id, $build_id
+            ), ARRAY_A);
+        }
         return rest_ensure_response($row);
     }
 
