@@ -384,7 +384,7 @@ final class ARK_Central_Build_Broker {
                 $notice = '<div class="notice notice-error"><p>Enter valid Tenant UUID, Designer Owner UUID and HTTPS Store URL.</p></div>';
             } else {
                 $secret = wp_generate_password(56, false, false);
-                $secret_hash = hash_hmac('sha256', $secret, wp_salt('auth'));
+                $secret_hash = hash('sha256', $secret);
                 $inserted = $wpdb->insert($this->tenants, [
                     'tenant_id' => $tenant_id,
                     'designer_id' => $designer_id,
@@ -405,7 +405,7 @@ final class ARK_Central_Build_Broker {
             check_admin_referer('ark_broker_rotate_' . $tenant_id);
             if (wp_is_uuid($tenant_id)) {
                 $secret = wp_generate_password(56, false, false);
-                $secret_hash = hash_hmac('sha256', $secret, wp_salt('auth'));
+                $secret_hash = hash('sha256', $secret);
                 $updated = $wpdb->update($this->tenants, ['secret_hash' => $secret_hash], ['tenant_id' => $tenant_id, 'status' => 'active'], ['%s'], ['%s','%s']);
                 if ($updated) {
                     $notice = '<div class="notice notice-success"><p><strong>Broker Secret rotated.</strong> Replace the secret on the customer store now; it is shown only once: <code>' . esc_html($secret) . '</code></p></div>';
