@@ -220,6 +220,22 @@ final class ARK_NAB {
         }
 
         $build_id = wp_generate_uuid4();
+        global $wpdb;
+        $inserted = $wpdb->insert($this->table, [
+            'build_id' => $build_id,
+            'tenant_id' => $tenant_id,
+            'designer_id' => $designer_id,
+            'user_id' => absint($user_id),
+            'app_name' => $app_name,
+            'package_name' => $package,
+            'status' => 'dispatching',
+            'workflow_url' => 'https://pluginstore.shop/',
+            'created_at' => current_time('mysql', true),
+        ], ['%s','%s','%s','%d','%s','%s','%s','%s']);
+        if (!$inserted) {
+            delete_transient('ark_nab_rate_' . absint($user_id));
+            return new WP_Error('build_record', 'This store could not save the build request, so no dispatch was sent.');
+        }
         $payload = [
             'store_url' => untrailingslashit(home_url('/')),
             'app_name' => $app_name,
@@ -248,30 +264,20 @@ final class ARK_NAB {
             'body' => $body,
         ]);
         if (is_wp_error($response)) {
+            $wpdb->update($this->table, ['status' => 'dispatch_failed'], ['build_id' => $build_id, 'tenant_id' => $tenant_id, 'user_id' => absint($user_id)], ['%s'], ['%s','%s','%d']);
             delete_transient('ark_nab_rate_' . absint($user_id));
             return $response;
         }
         $code = wp_remote_retrieve_response_code($response);
         $data = json_decode(wp_remote_retrieve_body($response), true);
         if ($code !== 200 || empty($data['success']) || ($data['build_id'] ?? '') !== $build_id) {
+            $wpdb->update($this->table, ['status' => 'dispatch_failed'], ['build_id' => $build_id, 'tenant_id' => $tenant_id, 'user_id' => absint($user_id)], ['%s'], ['%s','%s','%d']);
             delete_transient('ark_nab_rate_' . absint($user_id));
             $message = sanitize_text_field($data['message'] ?? 'Central Broker rejected the build request (HTTP ' . absint($code) . ').');
             return new WP_Error('broker_dispatch', $message);
         }
 
-        global $wpdb;
-        $inserted = $wpdb->insert($this->table, [
-            'build_id' => $build_id,
-            'tenant_id' => $tenant_id,
-            'designer_id' => $designer_id,
-            'user_id' => absint($user_id),
-            'app_name' => $app_name,
-            'package_name' => $package,
-            'status' => 'queued',
-            'workflow_url' => 'https://pluginstore.shop/',
-            'created_at' => current_time('mysql', true),
-        ], ['%s','%s','%s','%d','%s','%s','%s','%s']);
-        if (!$inserted) return new WP_Error('build_record', 'Central Broker accepted the build but this store could not save its local record. Build ID: ' . $build_id . '.');
+        $wpdb->update($this->table, ['status' => 'queued'], ['build_id' => $build_id, 'tenant_id' => $tenant_id, 'user_id' => absint($user_id)], ['%s'], ['%s','%s','%d']);
         return ['build_id' => $build_id, 'url' => 'https://pluginstore.shop/'];
     }
 
