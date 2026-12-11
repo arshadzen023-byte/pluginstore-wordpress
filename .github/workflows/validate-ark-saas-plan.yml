@@ -1,0 +1,36 @@
+name: Validate ARK SaaS App Builder plan
+
+on:
+  pull_request:
+    paths:
+      - "docs/ARK-SAAS-APP-BUILDER-IMPLEMENTATION-PLAN.md"
+      - ".github/workflows/validate-ark-saas-plan.yml"
+  push:
+    branches:
+      - "feat/ark-public-saas-app-builder-2026-12-11"
+    paths:
+      - "docs/ARK-SAAS-APP-BUILDER-IMPLEMENTATION-PLAN.md"
+      - ".github/workflows/validate-ark-saas-plan.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  plan-contract:
+    name: Validate implementation plan safety contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate required isolation and security gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          PLAN="docs/ARK-SAAS-APP-BUILDER-IMPLEMENTATION-PLAN.md"
+          test -s "$PLAN"
+          grep -q "tenant_id" "$PLAN"
+          grep -q "designer_id" "$PLAN"
+          grep -q "initiating_user_id" "$PLAN"
+          grep -q "Two real staging WordPress stores" "$PLAN"
+          grep -q "Never put private repository PATs" "$PLAN"
+          grep -q "requires a new signed APK" "$PLAN"
+          echo "ARK SaaS plan contracts verified."
