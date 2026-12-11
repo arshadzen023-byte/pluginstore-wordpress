@@ -32,6 +32,6 @@ Use a fine-grained token restricted to the Flutter repository with Actions read/
 - The broker creates a central build record before contacting GitHub and rejects duplicate build UUIDs.
 - Build rows are tenant-scoped and carry the initiating WordPress user ID from that store.
 - Customer plugin code stores only a per-store broker signing secret. It does not store or receive the GitHub credential.
-- This first broker increment supports signed dispatch and tenant-scoped status lookup. It does not yet proxy APK artifacts or complete authenticated APK download; that is a separate required release gate.
+- The broker supports signed dispatch, tenant-scoped status lookup, matching the Actions run by Build UUID, and authenticated artifact discovery. The download endpoint verifies the same tenant and initiating WordPress user, then returns a short-lived HTTPS GitHub artifact URL; the customer Builder redirects to that temporary URL. The downloadable file is the Actions artifact ZIP containing the release APK variants.
 - The central broker plugin must be installed and configured on the actual pluginstore.shop server before customer build dispatch can work. A repository commit alone does not deploy it.
 - The WordPress plugin database stores the derived HMAC key for each tenant. Protect the platform database and WordPress salts as production secrets.
