@@ -37,10 +37,8 @@ final class ARK_NAB {
                 'package' => 'com.ark.glowhit',
                 'version' => '1.0.0',
                 'version_code' => '1',
-                'owner' => '',
-                'repo' => '',
-                'workflow' => 'flutter-release.yml',
-                'github_token' => '',
+                'broker_url' => 'https://pluginstore.shop/wp-json/ark-build-broker/v1',
+                'broker_secret' => '',
             ], '', false);
         }
 
@@ -86,10 +84,8 @@ final class ARK_NAB {
             'package' => 'com.ark.glowhit',
             'version' => '1.0.0',
             'version_code' => '1',
-            'owner' => '',
-            'repo' => '',
-            'workflow' => 'flutter-release.yml',
-            'github_token' => '',
+            'broker_url' => 'https://pluginstore.shop/wp-json/ark-build-broker/v1',
+            'broker_secret' => '',
         ]);
     }
 
@@ -113,10 +109,8 @@ final class ARK_NAB {
         $out['package'] = sanitize_text_field($input['package'] ?? $old['package']);
         $out['version'] = sanitize_text_field($input['version'] ?? $old['version']);
         $out['version_code'] = (string) max(1, absint($input['version_code'] ?? 1));
-        $out['owner'] = sanitize_text_field($input['owner'] ?? $old['owner']);
-        $out['repo'] = sanitize_text_field($input['repo'] ?? $old['repo']);
-        $out['workflow'] = sanitize_file_name($input['workflow'] ?? $old['workflow']);
-        if (!empty($input['github_token'])) $out['github_token'] = sanitize_text_field($input['github_token']);
+        $out['broker_url'] = esc_url_raw($input['broker_url'] ?? $old['broker_url']);
+        if (!empty($input['broker_secret'])) $out['broker_secret'] = sanitize_text_field($input['broker_secret']);
         return $out;
     }
 
@@ -134,6 +128,8 @@ final class ARK_NAB {
         }
         $o = $this->opts();
         echo '<div class="wrap"><h1>ARK App Builder</h1>' . $message;
+        echo '<p>Tenant UUID: <code>' . esc_html((string) get_option('ark_nab_tenant_id')) . '</code></p>';
+        echo '<p>Designer Owner UUID: <code>' . esc_html((string) get_option('ark_app_designer_owner_uuid')) . '</code></p>';
         echo '<p>Builds are recorded against this WordPress store, the signed-in user and a unique build UUID.</p>';
         echo '<form method="post">';
         wp_nonce_field('ark_nab_submit_build');
@@ -147,13 +143,10 @@ final class ARK_NAB {
         if (current_user_can('manage_options')) {
             echo '<hr><h2>Build connection settings</h2><form method="post" action="options.php">';
             settings_fields('ark_nab_group');
-            foreach (['owner' => 'GitHub owner', 'repo' => 'GitHub repository', 'workflow' => 'Workflow filename'] as $key => $label) {
-                echo '<p><label>' . esc_html($label) . '<br><input class="regular-text" name="' . esc_attr($this->key . '[' . $key . ']') . '" value="' . esc_attr($o[$key]) . '"></label></p>';
-            }
-            $token_placeholder = $o['github_token'] ? 'Saved — enter to rotate' : 'Fine-grained token with Actions read/write';
-            echo '<p><label>GitHub Actions token (store administrator only)<br><input type="password" autocomplete="new-password" class="regular-text" name="' . esc_attr($this->key . '[github_token]') . '" placeholder="' . esc_attr($token_placeholder) . '"></label></p>';
-            submit_button('Save build connection');
-            echo '<p class="description">This credential is stored only in this WordPress installation. Never paste it into app code, public JavaScript or a downloadable plugin package.</p></form>';
+            echo '<p><label>Central Broker URL<br><input type="url" required class="regular-text" name="' . esc_attr($this->key . '[broker_url]') . '" value="' . esc_attr($o['broker_url']) . '"></label></p>';
+            echo '<p><label>Store Broker Secret<br><input type="password" autocomplete="new-password" required class="regular-text" name="' . esc_attr($this->key . '[broker_secret]') . '" placeholder="' . ($o['broker_secret'] ? 'Saved — enter to rotate' : 'Paste one-time secret from pluginstore.shop') . '"></label></p>';
+            submit_button('Save Central Broker connection');
+            echo '<p class="description">This is a per-store signing secret, not a GitHub token. The GitHub credential stays only on the central pluginstore.shop server.</p></form>';
         }
         echo '</div>';
     }
@@ -194,19 +187,24 @@ final class ARK_NAB {
     private function dispatch_build($input, $user_id) {
         if (!$this->can_build()) return new WP_Error('forbidden', 'You cannot build this store app.');
         $o = $this->opts();
-        if (!$o['owner'] || !$o['repo'] || !$o['github_token']) {
-            return new WP_Error('configuration', 'The store administrator must configure the GitHub Actions connection first.');
+        if (empty($o['broker_url']) || empty($o['broker_secret'])) {
+            return new WP_Error('broker_configuration', 'Connect this store to the Central Build Broker on pluginstore.shop first.');
+        }
+        $broker = untrailingslashit(esc_url_raw($o['broker_url']));
+        $broker_parts = wp_parse_url($broker);
+        if (!is_array($broker_parts) || strtolower($broker_parts['scheme'] ?? '') !== 'https'
+            || strtolower($broker_parts['host'] ?? '') !== 'pluginstore.shop') {
+            return new WP_Error('broker_url', 'Central Broker URL must use HTTPS on pluginstore.shop.');
         }
         $app_name = sanitize_text_field($input['app_name'] ?? $o['app_name']);
         $package = strtolower(sanitize_text_field($input['package_name'] ?? $o['package']));
         if ($app_name === '' || strlen($app_name) > 48) return new WP_Error('app_name', 'App name must be 1–48 characters.');
-        if (!preg_match('/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$/', $package)) return new WP_Error('package', 'Use a reverse-domain package ID, for example com.brand.store.');
+        if (!preg_match('/^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2,}$/', $package)) return new WP_Error('package', 'Use a reverse-domain package ID, for example com.brand.store.');
         $icon = esc_url_raw($input['app_icon_url'] ?? '');
         $firebase = esc_url_raw($input['firebase_config_url'] ?? '');
         if (!$this->valid_store_asset_url($icon) || !$this->valid_store_asset_url($firebase)) {
             return new WP_Error('asset_origin', 'Icon and Firebase config URLs must use HTTPS on this WordPress store domain.');
         }
-
         $recent = get_transient('ark_nab_rate_' . absint($user_id));
         if ($recent) return new WP_Error('rate_limit', 'Please wait 10 minutes before starting another build.');
         set_transient('ark_nab_rate_' . absint($user_id), 1, 10 * MINUTE_IN_SECONDS);
@@ -216,42 +214,48 @@ final class ARK_NAB {
             ? (string) ARK_App_Designer::ensure_owner_uuid()
             : (string) get_option('ark_app_designer_owner_uuid', '');
         if (!wp_is_uuid($tenant_id) || !wp_is_uuid($designer_id)) {
-            return new WP_Error('tenant_identity', 'This store has an invalid tenant or Designer identity. Reactivate the plugin or contact support.');
+            delete_transient('ark_nab_rate_' . absint($user_id));
+            return new WP_Error('tenant_identity', 'This store has an invalid tenant or Designer identity. Reactivate the Designer and Builder plugins.');
         }
+
         $build_id = wp_generate_uuid4();
-        $url = sprintf('https://api.github.com/repos/%s/%s/actions/workflows/%s/dispatches', rawurlencode($o['owner']), rawurlencode($o['repo']), rawurlencode($o['workflow']));
         $payload = [
-            'ref' => 'main',
-            'inputs' => [
-                'store_url' => untrailingslashit(home_url('/')),
-                'app_name' => $app_name,
-                'package_name' => $package,
-                'tenant_id' => $tenant_id,
-                'designer_id' => $designer_id,
-                'app_icon_url' => $icon,
-                'firebase_config_url' => $firebase,
-                'build_id' => $build_id,
-            ],
+            'store_url' => untrailingslashit(home_url('/')),
+            'app_name' => $app_name,
+            'package_name' => $package,
+            'tenant_id' => $tenant_id,
+            'designer_id' => $designer_id,
+            'initiating_user_id' => absint($user_id),
+            'app_icon_url' => $icon,
+            'firebase_config_url' => $firebase,
+            'build_id' => $build_id,
         ];
-        $response = wp_remote_post($url, [
-            'timeout' => 30,
+        $body = wp_json_encode($payload);
+        $timestamp = (string) time();
+        $nonce = wp_generate_password(32, false, false);
+        $signing_key = hash_hmac('sha256', $o['broker_secret'], wp_salt('auth'));
+        $signature = hash_hmac('sha256', $timestamp . "\\n" . $nonce . "\\n" . $body, $signing_key);
+        $response = wp_remote_post($broker . '/dispatch', [
+            'timeout' => 35,
             'headers' => [
-                'Accept' => 'application/vnd.github+json',
                 'Content-Type' => 'application/json',
-                'Authorization' => 'Bearer ' . $o['github_token'],
-                'X-GitHub-Api-Version' => '2022-11-28',
-                'User-Agent' => 'ARK-Native-App-Builder',
+                'X-ARK-Tenant' => $tenant_id,
+                'X-ARK-Timestamp' => $timestamp,
+                'X-ARK-Nonce' => $nonce,
+                'X-ARK-Signature' => $signature,
             ],
-            'body' => wp_json_encode($payload),
+            'body' => $body,
         ]);
         if (is_wp_error($response)) {
             delete_transient('ark_nab_rate_' . absint($user_id));
             return $response;
         }
         $code = wp_remote_retrieve_response_code($response);
-        if ($code !== 204) {
+        $data = json_decode(wp_remote_retrieve_body($response), true);
+        if ($code !== 200 || empty($data['success']) || ($data['build_id'] ?? '') !== $build_id) {
             delete_transient('ark_nab_rate_' . absint($user_id));
-            return new WP_Error('github_dispatch', 'GitHub rejected the build request (HTTP ' . absint($code) . '). Check the repository token and workflow permissions.');
+            $message = sanitize_text_field($data['message'] ?? 'Central Broker rejected the build request (HTTP ' . absint($code) . ').');
+            return new WP_Error('broker_dispatch', $message);
         }
 
         global $wpdb;
@@ -262,12 +266,12 @@ final class ARK_NAB {
             'user_id' => absint($user_id),
             'app_name' => $app_name,
             'package_name' => $package,
-            'status' => 'dispatch_requested',
-            'workflow_url' => 'https://github.com/' . rawurlencode($o['owner']) . '/' . rawurlencode($o['repo']) . '/actions',
+            'status' => 'queued',
+            'workflow_url' => 'https://pluginstore.shop/',
             'created_at' => current_time('mysql', true),
         ], ['%s','%s','%s','%d','%s','%s','%s','%s']);
-        if (!$inserted) return new WP_Error('build_record', 'GitHub accepted the build but this store could not save its build record. Contact the store administrator with build ID ' . $build_id . '.');
-        return ['build_id' => $build_id, 'url' => 'https://github.com/' . $o['owner'] . '/' . $o['repo'] . '/actions'];
+        if (!$inserted) return new WP_Error('build_record', 'Central Broker accepted the build but this store could not save its local record. Build ID: ' . $build_id . '.');
+        return ['build_id' => $build_id, 'url' => 'https://pluginstore.shop/'];
     }
 
     private function render_history($user_id) {
@@ -286,27 +290,14 @@ final class ARK_NAB {
     }
 
     private function refresh_build_statuses($user_id) {
-        $o = $this->opts();
-        if (!$o['owner'] || !$o['repo'] || !$o['github_token']) return;
+        // Build state is owned by the central broker; local history remains tenant/user scoped.
         global $wpdb;
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT build_id FROM {$this->table} WHERE tenant_id = %s AND user_id = %d AND status IN ('dispatch_requested','queued','in_progress') ORDER BY id DESC LIMIT 10",
             get_option('ark_nab_tenant_id'), absint($user_id)
         ));
         if (!$rows) return;
-        $url = sprintf('https://api.github.com/repos/%s/%s/actions/runs?event=workflow_dispatch&branch=main&per_page=100', rawurlencode($o['owner']), rawurlencode($o['repo']));
-        $response = wp_remote_get($url, ['timeout' => 20, 'headers' => ['Accept' => 'application/vnd.github+json', 'Authorization' => 'Bearer ' . $o['github_token'], 'X-GitHub-Api-Version' => '2022-11-28', 'User-Agent' => 'ARK-Native-App-Builder']]);
-        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) return;
-        $data = json_decode(wp_remote_retrieve_body($response), true);
-        foreach (($data['workflow_runs'] ?? []) as $run) {
-            $title = (string) ($run['display_title'] ?? '');
-            foreach ($rows as $row) {
-                if (strpos($title, $row->build_id) === false) continue;
-                $status = sanitize_key($run['status'] ?? 'queued');
-                if ($status === 'completed') $status = sanitize_key($run['conclusion'] ?? 'completed');
-                $wpdb->update($this->table, ['status' => $status, 'workflow_url' => esc_url_raw($run['html_url'] ?? '')], ['build_id' => $row->build_id, 'tenant_id' => get_option('ark_nab_tenant_id'), 'user_id' => absint($user_id)], ['%s','%s'], ['%s','%s','%d']);
-            }
-        }
+
     }
 
     public function routes() {
