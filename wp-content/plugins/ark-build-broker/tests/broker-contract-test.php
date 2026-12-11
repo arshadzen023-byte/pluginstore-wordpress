@@ -16,6 +16,8 @@ $checks = [
     'broker uses configured workflow ref for dispatch and lookup' => strpos($broker, "'ref' => \$this->github_ref()") !== false && strpos($broker, "branch=' . rawurlencode(\$this->github_ref())") !== false,
     'broker dispatches workflow server-side' => strpos($broker, 'actions/workflows') !== false,
     'broker authenticates tenant HMAC' => strpos($broker, 'X-ARK-Signature') !== false || strpos($broker, 'x-ark-signature') !== false,
+    'broker derives tenant signing key without platform-specific WordPress salts' => strpos($broker, "hash('sha256', $secret)") !== false && strpos($broker, "hash_hmac('sha256', $secret, wp_salt('auth'))") === false,
+    'customer derives the same salt-independent tenant signing key' => strpos($builder, "hash('sha256', $o['broker_secret'])") !== false && strpos($builder, "hash_hmac('sha256', $o['broker_secret'], wp_salt('auth'))") === false,
     'broker signature binds method and route' => strpos($broker, '$request->get_route()') !== false && strpos($broker, '$request->get_method()') !== false,
     'broker rejects replayed nonces' => strpos($broker, '$this->nonces') !== false && strpos($broker, 'ark_broker_replay') !== false,
     'broker checks registered store and designer owner' => strpos($broker, 'hash_equals($tenant->designer_id, $designer_id)') !== false,
