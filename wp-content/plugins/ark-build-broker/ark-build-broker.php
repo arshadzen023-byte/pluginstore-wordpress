@@ -222,7 +222,7 @@ final class ARK_Central_Build_Broker {
         if (!$row) return new WP_Error('ark_broker_not_found', 'Build not found for this tenant.', ['status' => 404]);
 
         // Resolve the exact Actions run by its immutable build UUID; never use a global latest-run pointer.
-        if ($this->github_ready() && in_array($row['status'], ['dispatching','queued','in_progress'], true)) {
+        if ($this->github_ready() && (in_array($row['status'], ['dispatching','queued','in_progress'], true) || ($row['status'] === 'success' && empty($row['artifact_id'])))) {
             $owner = rawurlencode(ARK_BUILD_BROKER_GITHUB_OWNER);
             $repo = rawurlencode(ARK_BUILD_BROKER_GITHUB_REPO);
             $runs_url = sprintf('https://api.github.com/repos/%s/%s/actions/runs?event=workflow_dispatch&branch=main&per_page=100', $owner, $repo);
