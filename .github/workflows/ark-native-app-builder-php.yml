@@ -34,6 +34,8 @@ jobs:
           find wp-content/plugins/ark-native-app-builder -type f -name '*.php' -print0 | while IFS= read -r -d '' file; do
             php -l "$file"
           done
+      - name: Run broker security contract checks
+        run: php wp-content/plugins/ark-build-broker/tests/broker-contract-test.php
       - name: Verify tenant build contract
         shell: bash
         run: |
