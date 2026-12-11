@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "wp-content/plugins/ark-native-app-builder/**"
+      - "wp-content/plugins/ark-build-broker/**"
+      - "wp-content/plugins/ark-app-designer/ark-app-designer.php"
       - ".github/workflows/ark-native-app-builder-php.yml"
   push:
     branches:
@@ -44,7 +46,7 @@ jobs:
           grep -q "ark_app_designer_owner_uuid" "$f"
           broker="wp-content/plugins/ark-build-broker/ark-build-broker.php"
           grep -q "actions/workflows" "$broker"
-          grep -q "X-ARK-SIGNATURE" "$broker" || grep -q "x-ark-signature" "$broker"
+          grep -qi "x-ark-signature" "$broker"
           grep -q "ARK_BUILD_BROKER_GITHUB_TOKEN" "$broker"
           grep -q "WHERE tenant_id = %s AND user_id = %d" "$f"
           grep -q "manage_woocommerce" "$f"
