@@ -4,16 +4,9 @@ This plugin is intended to run only on the platform WordPress site (for example,
 
 ## Server-side GitHub credential
 
-Add these constants to the platform site's `wp-config.php` above the stop-editing line. Never commit the token or put it in a public plugin ZIP:
+The broker first reads the existing platform constants `ARK_SAAS_GITHUB_TOKEN`, `ARK_SAAS_GITHUB_OWNER`, `ARK_SAAS_GITHUB_REPO`, `ARK_SAAS_GITHUB_WORKFLOW` and `ARK_SAAS_GITHUB_REF` from `wp-config.php`. These match the current pluginstore.shop configuration, so no duplicate constants or token copy are required. The broker also accepts the newer `ARK_BUILD_BROKER_GITHUB_*` names as overrides for future deployments.
 
-```php
-define('ARK_BUILD_BROKER_GITHUB_TOKEN', 'YOUR_FINE_GRAINED_GITHUB_TOKEN');
-define('ARK_BUILD_BROKER_GITHUB_OWNER', 'arshadzen023-byte');
-define('ARK_BUILD_BROKER_GITHUB_REPO', 'ark-native-commerce-platform');
-define('ARK_BUILD_BROKER_GITHUB_WORKFLOW', 'flutter-release.yml');
-```
-
-Use a fine-grained token restricted to the Flutter repository with Actions read/write and Metadata read. The broker checks these constants server-side and never returns the token to a customer store.
+Keep the GitHub token only in the platform server's `wp-config.php`. Never commit it or put it in a public plugin ZIP. Use a fine-grained token restricted to the Flutter repository with Actions read/write and Metadata read. The broker checks the constants server-side and never returns the token to a customer store.
 
 ## Register a customer store
 
