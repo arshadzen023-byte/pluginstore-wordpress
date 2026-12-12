@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ARK GlowHit Native Commerce Bridge
  * Description: Unified secure native commerce API for GlowHit Flutter: customer auth, addresses, orders, wishlist, payment configuration and UPI proof submission.
- * Version: 2.2.4
+ * Version: 2.2.5
  * Author: ARK
  * Requires PHP: 8.0
  * Requires Plugins: woocommerce
@@ -743,10 +743,96 @@ final class ARK_Native_API_Bridge {
         // The in-bridge campaign query remains as a backward-compatible fallback.
         $promos = apply_filters('ark_native_product_promos', $promos, $product_id);
 
+        // Full public product presentation payload for the Native Product page.
+        // WooCommerce remains the source of truth; no customer-specific data is exposed.
+        $image_ids = array_values(array_unique(array_filter(array_merge(
+            [(int) $product->get_image_id()],
+            array_map('absint', (array) $product->get_gallery_image_ids())
+        ))));
+        $images = [];
+        foreach ($image_ids as $attachment_id) {
+            $full = wp_get_attachment_image_src($attachment_id, 'woocommerce_single');
+            $thumb = wp_get_attachment_image_src($attachment_id, 'woocommerce_thumbnail');
+            $source = $full[0] ?? wp_get_attachment_url($attachment_id);
+            if (!$source) continue;
+            $images[] = [
+                'id' => (int) $attachment_id,
+                'src' => esc_url_raw($source),
+                'thumbnail' => esc_url_raw($thumb[0] ?? $source),
+                'alt' => sanitize_text_field(get_post_meta($attachment_id, '_wp_attachment_image_alt', true)),
+            ];
+        }
+
+        $attribute_rows = [];
+        foreach ((array) $product->get_attributes() as $attribute) {
+            if (!is_object($attribute) || !method_exists($attribute, 'get_name')) continue;
+            $label = wc_attribute_label($attribute->get_name(), $product);
+            $options = [];
+            if ($attribute->is_taxonomy()) {
+                $attribute_terms = wc_get_product_terms($product_id, $attribute->get_name(), ['fields' => 'names']);
+                if (!is_wp_error($attribute_terms)) $options = array_values(array_map('sanitize_text_field', $attribute_terms));
+            } else {
+                $options = array_values(array_map('sanitize_text_field', (array) $attribute->get_options()));
+            }
+            $attribute_rows[] = ['name' => sanitize_text_field($label), 'options' => $options];
+        }
+
+        $author_id = absint(get_post_field('post_author', $product_id));
+        $vendor_user = $author_id ? get_userdata($author_id) : false;
+        $vendor_name = $vendor_user ? sanitize_text_field($vendor_user->display_name) : '';
+        $vendor_id = $author_id;
+        // Prefer the marketplace's public store name when Dokan is installed.
+        if ($author_id && function_exists('dokan_get_store_info')) {
+            $store_info = dokan_get_store_info($author_id);
+            if (is_array($store_info) && !empty($store_info['store_name'])) {
+                $vendor_name = sanitize_text_field($store_info['store_name']);
+            }
+        }
+
+        $tax_rates = [];
+        $gst_rate = 0.0;
+        if ($product->get_tax_status() === 'taxable' && class_exists('WC_Tax')) {
+            $configured_rates = WC_Tax::get_rates($product->get_tax_class());
+            foreach ((array) $configured_rates as $rate_id => $rate_data) {
+                $rate = (float) ($rate_data['rate'] ?? 0);
+                if ($rate <= 0) continue;
+                $label = sanitize_text_field($rate_data['label'] ?? 'Tax');
+                $tax_rates[] = [
+                    'id' => absint($rate_id),
+                    'label' => $label,
+                    'rate' => $rate,
+                    'compound' => !empty($rate_data['compound']),
+                ];
+                $gst_rate += $rate;
+            }
+        }
+
+        $stock_status = $product->get_stock_status();
+        $stock_quantity = $product->get_manage_stock() ? $product->get_stock_quantity() : null;
+        $stock_label = $stock_status === 'instock' ? 'In stock' : ($stock_status === 'onbackorder' ? 'Available on backorder' : 'Out of stock');
+
         return rest_ensure_response([
             'id' => $product_id,
-            'sku' => $product->get_sku(),
+            'sku' => sanitize_text_field((string) $product->get_sku()),
+            'name' => wp_strip_all_tags($product->get_name()),
+            'description' => wp_kses_post($product->get_description()),
+            'short_description' => wp_kses_post($product->get_short_description()),
+            'images' => $images,
             'categories' => $categories,
+            'attributes' => $attribute_rows,
+            'weight' => (string) $product->get_weight(),
+            'weight_unit' => sanitize_text_field((string) get_option('woocommerce_weight_unit', 'kg')),
+            'vendor' => $vendor_name,
+            'vendor_id' => $vendor_id,
+            'stock_status' => sanitize_key($stock_status),
+            'stock_label' => $stock_label,
+            'stock_quantity' => $stock_quantity,
+            'manage_stock' => (bool) $product->get_manage_stock(),
+            'tax_status' => sanitize_key($product->get_tax_status()),
+            'tax_class' => sanitize_text_field((string) $product->get_tax_class()),
+            'gst_rate' => $gst_rate,
+            'tax_rates' => $tax_rates,
+            'prices_include_tax' => get_option('woocommerce_prices_include_tax') === 'yes',
             'promos' => $promos,
         ]);
     }
