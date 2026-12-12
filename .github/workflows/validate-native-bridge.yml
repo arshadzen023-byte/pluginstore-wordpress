@@ -33,9 +33,10 @@ jobs:
         run: |
           set -euo pipefail
           FILE=wp-content/plugins/ark-native-api-bridge/ark-native-api-bridge.php
-          for route in "/health" "/auth/login" "/customer/login" "/customer/me" "/customer/orders" "/customer/addresses" "/orders/attach" "/payment/config" "/payment/upi-submit" "/designer/config" "/designer/media" "/product-data"; do
+          for route in "/health" "/auth/login" "/customer/login" "/customer/me" "/customer/orders" "/customer/addresses" "/orders/attach" "/payment/config" "/payment/upi-submit" "/designer/config" "/designer/media"; do
             grep -Fq "'${route}'" "$FILE" || { echo "Missing required route: $route"; exit 1; }
           done
+          grep -Fq "'/product-data/(?P<id>" "$FILE" || { echo "Missing native Product data route."; exit 1; }
           for field in "'description'" "'short_description'" "'images'" "'sku'" "'weight'" "'vendor'" "'stock_status'" "'tax_rates'"; do
             grep -Fq "$field" "$FILE" || { echo "Missing native product field: $field"; exit 1; }
           done
