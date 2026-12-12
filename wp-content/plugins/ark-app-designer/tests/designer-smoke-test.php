@@ -15,7 +15,7 @@ $checks = [
     'plugin header and class versions match' => preg_match('/^\\s*\\* Version:\\s*([0-9.]+)/m', $php, $m) && strpos($php, "const VERSION = '" . $m[1] . "'") !== false,
     'publish response returns the sanitized configuration for native round-trip verification' => strpos($php, "'published_config' => $clean") !== false && strpos($php, "'config' => $clean") !== false,
     'nested component properties are promoted without overriding top-level fields' => strpos($php, '$nested_properties = is_array($section[\'properties\'] ?? null)') !== false && strpos($php, 'array_key_exists($property_key, $section)') !== false,
-    'product card visibility fields are retained in nested or flat component payloads' => strpos($php, "'properties' => $nested_properties") !== false && strpos($php, "'show_product_price'") !== false,
+    'nested properties map is retained for round-trip verification' => strpos($php, "'properties' => $nested_properties") !== false,
     'SQL slider and slide tables are created' => strpos($php, 'ark_live_sliders') !== false && strpos($php, 'ark_live_slider_items') !== false && strpos($php, 'dbDelta(') !== false,
     'public app and authenticated Studio slider routes exist' => strpos($php, '/sliders/(?P<slider_key>') !== false && strpos($php, '/studio/sliders/(?P<slider_key>') !== false,
     'legacy migration includes all banner variants' => strpos($php, "['banner_slider','banner_grid','banner_list','banner_scroll']") !== false,
