@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ARK App Designer
  * Description: Server-driven visual app designer for ARK Native / GlowHit Flutter apps, including live layout, navigation, theme and in-app splash configuration.
- * Version: 1.17.4
+ * Version: 1.17.8
  * Author: ARK
  * Requires PHP: 7.4
  */
@@ -10,7 +10,7 @@
 if (!defined('ABSPATH')) exit;
 
 final class ARK_App_Designer {
-    const VERSION = '1.17.4';
+    const VERSION = '1.17.8';
     const PUBLISHED = 'ark_app_designer_published';
     const DRAFT = 'ark_app_designer_draft';
     const REVISIONS = 'ark_app_designer_revisions';
@@ -1041,6 +1041,21 @@ final class ARK_App_Designer {
                 }
                 if (!isset(self::component_catalog()[$designer_component_type]) && !isset(self::component_catalog()[$type])) continue;
                 $item = $this->clean_value($section);
+                // Native Flutter Designer publishes component properties as flat
+                // section fields. Older clients may send the same values under
+                // `properties`. Preserve both shapes and promote nested values
+                // without overriding explicit top-level values. This makes the
+                // server round-trip stable across app/plugin versions.
+                $nested_properties = is_array($section['properties'] ?? null)
+                    ? $this->clean_value($section['properties']) : [];
+                if (is_array($nested_properties)) {
+                    foreach ($nested_properties as $property_key => $property_value) {
+                        if (!array_key_exists($property_key, $section)) {
+                            $item[$property_key] = $property_value;
+                        }
+                    }
+                    $item['properties'] = $nested_properties;
+                }
                 $item['id'] = sanitize_key($section['id'] ?? wp_generate_uuid4());
                 $item['type'] = $type;
                 $item['designer_component_type'] = $designer_component_type;
@@ -1341,7 +1356,12 @@ final class ARK_App_Designer {
         $clean = $this->sanitize_config($request->get_json_params(), is_array($baseline) ? $baseline : $this->current_editor_config());
         if (is_wp_error($clean)) return $clean;
         update_option(self::DRAFT, $clean, false);
-        return rest_ensure_response(['success' => true, 'version' => $clean['version']]);
+        return rest_ensure_response([
+            'success' => true,
+            'version' => $clean['version'],
+            'draft_config' => $clean,
+            'config' => $clean,
+        ]);
     }
 
     public function api_publish($request) {
@@ -1362,7 +1382,16 @@ final class ARK_App_Designer {
         update_option(self::REVISIONS, array_slice($history, 0, 20), false);
         update_option(self::PUBLISHED, $clean, false);
         update_option(self::DRAFT, $clean, false);
-        return rest_ensure_response(['success' => true, 'version' => $clean['version'], 'updated_at' => $clean['updated_at']]);
+        // Return the exact sanitized document. Native clients must verify the
+        // server-accepted JSON rather than treating a successful HTTP status as
+        // proof that every component property was retained.
+        return rest_ensure_response([
+            'success' => true,
+            'version' => $clean['version'],
+            'updated_at' => $clean['updated_at'],
+            'published_config' => $clean,
+            'config' => $clean,
+        ]);
     }
 
     private function github_settings() {
@@ -1526,7 +1555,7 @@ final class ARK_App_Designer {
         echo '<div class="wrap ark-designer-wrap"><div class="ark-designer-app">';
         echo '<header class="ark-topbar"><div class="ark-brand"><span class="ark-brand-mark">A</span><div><strong>ARK App Designer</strong><small>Visual studio for GlowHit</small></div></div>';
         echo '<div class="ark-top-actions"><span class="ark-status"><i></i> Connected to WordPress</span><button class="ark-btn ark-btn-ghost" id="ark-save-draft">Save draft</button><button class="ark-btn ark-btn-publish" id="ark-publish">Publish changes ↗</button></div></header>';
-        echo '<div class="ark-release-stamp" data-ark-designer-version="1.17.2" data-ark-source-revision="1.17.2"><strong>ARK App Designer 1.17.2</strong><span>Layout Studio</span></div>';
+        echo '<div class="ark-release-stamp" data-ark-designer-version="1.17.8" data-ark-source-revision="1.17.8"><strong>ARK App Designer 1.17.8</strong><span>Layout Studio</span></div>';
         echo '<main class="ark-workspace"><aside class="ark-sidebar"><button type="button" class="ark-panel-toggle" id="ark-toggle-left" aria-label="Collapse components panel">☰ Components</button><div class="ark-sidebar-title">BUILD YOUR APP</div><div class="ark-page-list" id="ark-pages"></div><div class="ark-sidebar-divider"></div><button type="button" class="ark-quick-link" data-view="default_heading">▤ Default heading bar</button><button type="button" class="ark-quick-link" id="ark-add-page">＋ Add New Page</button><button type="button" class="ark-quick-link" id="ark-page-settings" data-view="page_settings" style="display:none">⚙ Page Settings</button><div class="ark-sidebar-divider"></div><div class="ark-sidebar-title">ADD COMPONENT</div><div class="ark-component-list" id="ark-components"></div><div class="ark-sidebar-divider"></div><button class="ark-quick-link" data-view="app">✎ App name & identity</button><button class="ark-quick-link" data-view="theme">◈ Theme & colours</button><button class="ark-quick-link" data-view="celebration">✧ Crackers animation</button><button class="ark-quick-link" data-view="loading">◌ Loading animation</button><button class="ark-quick-link" data-view="navigation">☷ Navigation</button><button class="ark-quick-link" data-view="icon_visibility">◉ Icon visibility</button><button class="ark-quick-link" data-view="source">⌘ App source files</button></aside>';
         echo '<section class="ark-canvas-area"><div class="ark-canvas-toolbar"><div><strong id="ark-canvas-title">Home page</strong><span id="ark-canvas-subtitle">Drag sections or use the arrows to change order</span></div><div class="ark-canvas-tools"><span class="ark-live-pill">● LIVE PREVIEW</span><button class="ark-icon-btn" id="ark-preview-refresh" title="Refresh preview">↻</button></div></div>';
         echo '<div class="ark-canvas-scroll"><div class="ark-phone"><div class="ark-phone-status"><span>9:41</span><span>● ● ▰</span></div><div class="ark-phone-screen" id="ark-preview"></div><div class="ark-phone-nav"><span>⌂</span><span>▦</span><span>♡</span><span>♙</span></div></div></div></section>';
