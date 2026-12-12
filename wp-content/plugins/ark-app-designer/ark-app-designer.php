@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ARK App Designer
  * Description: Server-driven visual app designer for ARK Native / GlowHit Flutter apps, including live layout, navigation, theme and in-app splash configuration.
- * Version: 1.17.4
+ * Version: 1.17.8
  * Author: ARK
  * Requires PHP: 7.4
  */
@@ -10,7 +10,7 @@
 if (!defined('ABSPATH')) exit;
 
 final class ARK_App_Designer {
-    const VERSION = '1.17.4';
+    const VERSION = '1.17.8';
     const PUBLISHED = 'ark_app_designer_published';
     const DRAFT = 'ark_app_designer_draft';
     const REVISIONS = 'ark_app_designer_revisions';
@@ -1041,6 +1041,21 @@ final class ARK_App_Designer {
                 }
                 if (!isset(self::component_catalog()[$designer_component_type]) && !isset(self::component_catalog()[$type])) continue;
                 $item = $this->clean_value($section);
+                // Native Flutter Designer publishes component properties as flat
+                // section fields. Older clients may send the same values under
+                // `properties`. Preserve both shapes and promote nested values
+                // without overriding explicit top-level values. This makes the
+                // server round-trip stable across app/plugin versions.
+                $nested_properties = is_array($section['properties'] ?? null)
+                    ? $this->clean_value($section['properties']) : [];
+                if (is_array($nested_properties)) {
+                    foreach ($nested_properties as $property_key => $property_value) {
+                        if (!array_key_exists($property_key, $section)) {
+                            $item[$property_key] = $property_value;
+                        }
+                    }
+                    $item['properties'] = $nested_properties;
+                }
                 $item['id'] = sanitize_key($section['id'] ?? wp_generate_uuid4());
                 $item['type'] = $type;
                 $item['designer_component_type'] = $designer_component_type;
@@ -1341,7 +1356,12 @@ final class ARK_App_Designer {
         $clean = $this->sanitize_config($request->get_json_params(), is_array($baseline) ? $baseline : $this->current_editor_config());
         if (is_wp_error($clean)) return $clean;
         update_option(self::DRAFT, $clean, false);
-        return rest_ensure_response(['success' => true, 'version' => $clean['version']]);
+        return rest_ensure_response([
+            'success' => true,
+            'version' => $clean['version'],
+            'draft_config' => $clean,
+            'config' => $clean,
+        ]);
     }
 
     public function api_publish($request) {
@@ -1362,7 +1382,16 @@ final class ARK_App_Designer {
         update_option(self::REVISIONS, array_slice($history, 0, 20), false);
         update_option(self::PUBLISHED, $clean, false);
         update_option(self::DRAFT, $clean, false);
-        return rest_ensure_response(['success' => true, 'version' => $clean['version'], 'updated_at' => $clean['updated_at']]);
+        // Return the exact sanitized document. Native clients must verify the
+        // server-accepted JSON rather than treating a successful HTTP status as
+        // proof that every component property was retained.
+        return rest_ensure_response([
+            'success' => true,
+            'version' => $clean['version'],
+            'updated_at' => $clean['updated_at'],
+            'published_config' => $clean,
+            'config' => $clean,
+        ]);
     }
 
     private function github_settings() {
