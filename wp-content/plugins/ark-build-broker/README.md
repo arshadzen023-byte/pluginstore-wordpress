@@ -28,3 +28,8 @@ Keep the GitHub token only in the platform server's `wp-config.php`. Never commi
 - The broker supports signed dispatch, tenant-scoped status lookup, matching the Actions run by Build UUID, and authenticated artifact discovery. The download endpoint verifies the same tenant and initiating WordPress user, then returns a short-lived HTTPS GitHub artifact URL; the customer Builder redirects to that temporary URL. The downloadable file is the Actions artifact ZIP containing the release APK variants.
 - The central broker plugin must be installed and configured on the actual pluginstore.shop server before customer build dispatch can work. A repository commit alone does not deploy it.
 - The WordPress plugin database stores the derived HMAC key for each tenant. Protect the platform database and WordPress salts as production secrets.
+
+
+### Cross-installation HMAC signing key
+
+Customer WordPress and the central Broker may be separate WordPress installations with different `wp-config.php` salts. The shared signing key is therefore derived as `SHA-256(one-time tenant secret)` on both sides; it must not depend on either installation's `wp_salt('auth')`. Existing tenants registered with the previous salt-dependent derivation must rotate their Broker Secret after this update is deployed on both installations.

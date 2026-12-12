@@ -260,7 +260,7 @@ final class ARK_NAB {
         $body = wp_json_encode($payload);
         $timestamp = (string) time();
         $nonce = wp_generate_password(32, false, false);
-        $signing_key = hash_hmac('sha256', $o['broker_secret'], wp_salt('auth'));
+        $signing_key = hash('sha256', $o['broker_secret']);
         $signature = hash_hmac('sha256', 'POST' . "\n" . '/ark-build-broker/v1/dispatch' . "\n" . $timestamp . "\n" . $nonce . "\n" . $body, $signing_key);
         $response = wp_remote_post($broker . '/dispatch', [
             'timeout' => 35,
@@ -327,7 +327,7 @@ final class ARK_NAB {
         if (!$rows) return;
         $broker = untrailingslashit($o['broker_url']);
         $tenant_id = (string) get_option('ark_nab_tenant_id');
-        $signing_key = hash_hmac('sha256', $o['broker_secret'], wp_salt('auth'));
+        $signing_key = hash('sha256', $o['broker_secret']);
         foreach ($rows as $row) {
             $timestamp = (string) time();
             $nonce = wp_generate_password(32, false, false);
@@ -377,7 +377,7 @@ final class ARK_NAB {
         $body = wp_json_encode(['initiating_user_id' => get_current_user_id()]);
         $timestamp = (string) time();
         $nonce = wp_generate_password(32, false, false);
-        $signing_key = hash_hmac('sha256', $o['broker_secret'], wp_salt('auth'));
+        $signing_key = hash('sha256', $o['broker_secret']);
         $signature = hash_hmac('sha256', 'POST' . "\n" . $route . "\n" . $timestamp . "\n" . $nonce . "\n" . $body, $signing_key);
         $response = wp_remote_post($broker . '/download/' . rawurlencode($build_id), [
             'timeout' => 25,
