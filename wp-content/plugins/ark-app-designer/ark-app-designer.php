@@ -1162,6 +1162,18 @@ final class ARK_App_Designer {
                     $item['tap_action_type'] = in_array(($section['tap_action_type'] ?? 'product_detail'), ['product_detail','in_app','deeplink','website'], true)
                         ? ($section['tap_action_type'] ?? 'product_detail') : 'product_detail';
                     $item['card_width'] = min(0.82, max(0.32, (float) ($section['card_width'] ?? 0.46)));
+                    // Keep Product List controls as first-class bool values.
+                    // Explicit false must survive Save/Publish exactly like the
+                    // nested properties promoted above.
+                    foreach ([
+                        'show_product_image','show_product_title','show_product_price',
+                        'show_product_discount','show_discount','show_wishlist',
+                        'show_share','show_add_to_cart',
+                    ] as $visibility_key) {
+                        $item[$visibility_key] = !array_key_exists($visibility_key, $section)
+                            || (bool) $section[$visibility_key];
+                    }
+                    $item['product_image_height'] = min(360, max(72, absint($section['product_image_height'] ?? 160)));
                 }
                 if ($type === 'category_grid') {
                     $category_layout = $section['category_layout'] ?? ($section['layout_variant'] ?? 'grid');
