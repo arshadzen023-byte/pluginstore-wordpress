@@ -16,6 +16,7 @@ $checks = [
     'publish response returns the sanitized configuration for native round-trip verification' => strpos($php, "'published_config' => $clean") !== false && strpos($php, "'config' => $clean") !== false,
     'nested component properties are promoted without overriding top-level fields' => strpos($php, '$nested_properties = is_array($section[\'properties\'] ?? null)') !== false && strpos($php, 'array_key_exists($property_key, $section)') !== false,
     'nested properties map is retained for round-trip verification' => strpos($php, "'properties' => $nested_properties") !== false,
+    'Product List visibility and price fields survive native publish' => strpos($php, "'show_product_image','show_product_title','show_product_price'") !== false && strpos($php, "'show_product_discount','show_discount','show_wishlist'") !== false && strpos($php, "'show_share','show_add_to_cart'") !== false,
     'SQL slider and slide tables are created' => strpos($php, 'ark_live_sliders') !== false && strpos($php, 'ark_live_slider_items') !== false && strpos($php, 'dbDelta(') !== false,
     'public app and authenticated Studio slider routes exist' => strpos($php, '/sliders/(?P<slider_key>') !== false && strpos($php, '/studio/sliders/(?P<slider_key>') !== false,
     'legacy migration includes all banner variants' => strpos($php, "['banner_slider','banner_grid','banner_list','banner_scroll']") !== false,
