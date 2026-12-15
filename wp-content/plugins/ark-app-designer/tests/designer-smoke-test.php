@@ -23,6 +23,8 @@ $checks = [
     'public app and authenticated Studio slider routes exist' => strpos($php, '/sliders/(?P<slider_key>') !== false && strpos($php, '/studio/sliders/(?P<slider_key>') !== false,
     'legacy migration includes all banner variants' => strpos($php, "['banner_slider','banner_grid','banner_list','banner_scroll']") !== false,
     'legacy migration reads Children media' => strpos($php, "['children'] ?? []") !== false,
+    'single-image Banner components enter the SQL slider migration' => strpos($php, "|| !empty(\$section['image_url'])") !== false && strpos($php, "if (empty(\$slides) && !empty(\$section['image_url']))") !== false,
+    'SQL-backed Banner read-back retains its canonical image URL' => strpos($php, "unset(\$item['items'], \$item['slides'], \$item['images'], \$item['button_url'])") !== false && strpos($php, "unset(\$item['items'], \$item['slides'], \$item['images'], \$item['image_url'], \$item['button_url'])") === false,
     'legacy media migration normalizes attachment IDs and URLs' => strpos($php, "['media_id']") !== false && strpos($php, "['src']") !== false,
     'SQL save validates all images before replacing stored rows' => strpos($php, 'Validate every selected image before deleting existing SQL rows') !== false,
     'SQL save uses transaction rollback on failure' => strpos($php, 'START TRANSACTION') !== false && strpos($php, 'ROLLBACK') !== false && strpos($php, 'COMMIT') !== false,
