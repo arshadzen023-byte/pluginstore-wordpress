@@ -53,7 +53,7 @@ Legacy aliases accepted:
 
 The server retains the fixed page keys `home`, `search`, `categories`, `wishlist`, `product`, `account`, plus validated `custom_*` pages. Every page has its own `sections[]` array. Do not migrate components into a global shared page list.
 
-Banner, Category and Product collection sections can be saved on any configured page. Native Product detail sections require a Product context and are rendered by the Product page renderer.
+Banner, Category and Product collection sections can be saved on any configured page. Native Product detail roles can be placed on any configured page. The Product page uses its current product context; on Home/Search/Categories/Wishlist/Account the Flutter renderer resolves the first WooCommerce product matching the component's configured source/filter.
 
 ## Property groups and normalization
 
