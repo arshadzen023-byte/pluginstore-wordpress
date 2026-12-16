@@ -1,0 +1,33 @@
+name: ARK SaaS App Builder PHP validation
+on:
+  pull_request:
+    paths:
+      - 'wp-content/plugins/ark-saas-app-builder/**'
+      - '.github/workflows/validate-ark-saas-app-builder.yml'
+  push:
+    branches:
+      - 'feature/ark-multi-app-builder-foundation-2026-11-30'
+    paths:
+      - 'wp-content/plugins/ark-saas-app-builder/**'
+      - '.github/workflows/validate-ark-saas-app-builder.yml'
+permissions:
+  contents: read
+jobs:
+  php-lint:
+    name: PHP syntax validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          coverage: none
+      - name: Lint plugin PHP files
+        shell: bash
+        run: |
+          set -euo pipefail
+          find wp-content/plugins/ark-saas-app-builder -type f -name '*.php' -print0 |
+            while IFS= read -r -d '' file; do
+              php -l "$file"
+            done
