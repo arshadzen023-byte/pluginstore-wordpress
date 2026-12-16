@@ -1,6 +1,6 @@
 # ARK App Designer WordPress Plugin
 
-**Plugin:** ARK App Designer 1.17.2  
+**Plugin:** ARK App Designer 1.19.0  
 **GlowHit app engine:** 1.0.41 (build 41)  
 **Companion app:** ARK Studio 1.0.0
 
@@ -23,7 +23,7 @@ ARK App Designer controls supported Flutter app layouts and splash configuration
 - Native section and gallery keys keep image/slider state stable while scrolling; image requests use the cached image layer.
 
 ## Install
-1. Download the `ark-app-designer` folder as a ZIP, or use the GitHub Actions artifact `ark-app-designer-1.17.2`.
+1. Download the `ark-app-designer` folder as a ZIP, or use the GitHub Actions artifact `ark-app-designer-1.19.0`.
 2. WordPress Admin → Plugins → Add Plugin → Upload Plugin.
 3. Upload and activate **ARK App Designer**.
 4. Open **ARK App Designer** in the WordPress admin menu.
@@ -177,3 +177,14 @@ Product grid, product carousel and recently viewed components now save and rende
 - Studio targets now return WooCommerce product featured/gallery image URLs and prices for native product-layout previews.
 - Studio category targets now return the WooCommerce category thumbnail URL.
 - Legacy Banner Slider children are migrated into the SQL slider payload during normalization, so selected child images are not dropped.
+
+
+## 1.19.0 — Canonical component publish contract
+
+- The server preserves the explicit `designer_component_type` sent by the Flutter Designer when a storage renderer is normalized (for example Banner Grid remains `banner_grid` while its storage type is `ark_live_slider`).
+- Product Details and Product Attributes are first-class catalog roles. The legacy `product_specs` role remains accepted.
+- Product Grid/Slider/List/Scroll keep independent `card_width` values; the server accepts `view_fraction` as a legacy alias and clamps tile fractions to 0.32–0.82. Section `width` / `width_pct` are not used as tile width.
+- Product role visibility toggles are sanitized with explicit-false preservation.
+- Component role contract checks run in GitHub Actions as part of `validate-ark-designer.yml`.
+
+See [COMPONENT-CONTRACT.md](COMPONENT-CONTRACT.md) for the one-minute wiring map, component/role matrix, property groups and publish/read-back sequence.

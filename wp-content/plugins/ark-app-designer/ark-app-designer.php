@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ARK App Designer
  * Description: Server-driven visual app designer for ARK Native / GlowHit Flutter apps, including live layout, navigation, theme and in-app splash configuration.
- * Version: 1.18.0
+ * Version: 1.19.0
  * Author: ARK
  * Requires PHP: 7.4
  */
@@ -10,7 +10,7 @@
 if (!defined('ABSPATH')) exit;
 
 final class ARK_App_Designer {
-    const VERSION = '1.18.0';
+    const VERSION = '1.19.0';
     const PUBLISHED = 'ark_app_designer_published';
     const DRAFT = 'ark_app_designer_draft';
     const REVISIONS = 'ark_app_designer_revisions';
@@ -226,6 +226,8 @@ final class ARK_App_Designer {
             'coupon_banner' => ['label' => 'Coupon card', 'icon' => '％', 'description' => 'Coupon code with copy action'],
             'spacer' => ['label' => 'Spacing', 'icon' => '↕', 'description' => 'Vertical spacing'],
             'product_gallery' => ['label' => 'Product gallery', 'icon' => '▧', 'description' => 'Auto-sliding product images with full-screen zoom and floating actions'],
+            'product_details' => ['label' => 'Product details', 'icon' => '▣', 'description' => 'Native product title, prices, discounts, share, wishlist and purchase actions'],
+            'product_attributes' => ['label' => 'Product attributes', 'icon' => '☷', 'description' => 'Native SKU, category, vendor, stock, weight, GST and specifications'],
             'product_title' => ['label' => 'Product title', 'icon' => 'T', 'description' => 'Native WooCommerce product title'],
             'product_price' => ['label' => 'Price card', 'icon' => '₹', 'description' => 'Native product price and savings'],
             'product_delivery' => ['label' => 'Delivery card', 'icon' => '⌖', 'description' => 'Native delivery information'],
@@ -1015,7 +1017,13 @@ final class ARK_App_Designer {
             foreach ($sections as $section) {
                 if (!is_array($section)) continue;
                 $type = sanitize_key($section['type'] ?? '');
-                $designer_component_type = $type;
+                // Keep the Flutter Designer's selected layout role stable even
+                // when multiple variants share one native storage renderer.
+                // Example: banner_grid is stored as ark_live_slider + layout grid,
+                // but read-back must still return designer_component_type=banner_grid.
+                $designer_component_type = sanitize_key(
+                    $section['designer_component_type'] ?? $type
+                );
                 // All banner layout variants use the same SQL-backed slide store.
                 // The Designer's current image picker writes selected media to children.
                 $legacy_banner_slider = in_array($type, ['banner_slider','banner_grid','banner_list','banner_scroll'], true)
@@ -1178,13 +1186,17 @@ final class ARK_App_Designer {
                 $item['card_image_fit'] = in_array(($section['card_image_fit'] ?? 'contain'), ['contain','cover'], true)
                     ? ($section['card_image_fit'] ?? 'contain') : 'contain';
                 if (in_array($type, ['product_grid','product_carousel'], true) || in_array($designer_component_type, ['product_grid','product_carousel','product_list','product_scroll'], true)) {
-                    $allowed_sources = ['latest','featured','sale','category','top_rated','wishlist','recent'];
+                    $allowed_sources = ['latest','new_arrival','featured','sale','category','tag','top_rated','best_selling','wishlist','recent'];
                     $item['source'] = in_array(($section['source'] ?? 'latest'), $allowed_sources, true)
                         ? ($section['source'] ?? 'latest') : 'latest';
                     $item['category_id'] = absint($section['category_id'] ?? 0);
+                    $item['tag_id'] = absint($section['tag_id'] ?? 0);
                     $item['tap_action_type'] = in_array(($section['tap_action_type'] ?? 'product_detail'), ['product_detail','in_app','deeplink','website'], true)
                         ? ($section['tap_action_type'] ?? 'product_detail') : 'product_detail';
-                    $item['card_width'] = min(0.82, max(0.32, (float) ($section['card_width'] ?? 0.46)));
+                    // card_width is the per-tile viewport fraction, not the
+                    // section shell width. Flutter publishes this independently.
+                    $raw_card_width = $section['card_width'] ?? $section['view_fraction'] ?? 0.46;
+                    $item['card_width'] = min(0.82, max(0.32, (float) $raw_card_width));
                     // Keep Product List controls as first-class bool values.
                     // Explicit false must survive Save/Publish exactly like the
                     // nested properties promoted above.
@@ -1214,7 +1226,53 @@ final class ARK_App_Designer {
                     $item['delivery_subtitle'] = sanitize_text_field($section['delivery_subtitle'] ?? 'Check delivery availability at your address.');
                     $item['delivery_background'] = sanitize_hex_color($section['delivery_background'] ?? '') ?: '#F8FAFD';
                 }
-                if ($type === 'product_description') {
+                if ($type === 'product_details' || $designer_component_type === 'product_details') {
+                    // Each Product Details role owns its own explicit settings.
+                    // Preserve false values; never let defaults re-enable a button.
+                    foreach ([
+                        'show_title','show_price','show_regular_price','show_sale_price',
+                        'show_discount','show_description','show_description_images',
+                        'show_wishlist','show_share','show_add_to_cart','show_buy_now',
+                        'show_stock','show_sku','show_weight','show_vendor',
+                        'show_category','show_gst','show_attributes','show_gallery',
+                        'gallery_autoplay','show_dots','show_image_count','allow_zoom',
+                    ] as $visibility_key) {
+                        $item[$visibility_key] = !array_key_exists($visibility_key, $section)
+                            || (bool) $section[$visibility_key];
+                    }
+                    $item['gallery_height'] = min(600, max(220, absint($section['gallery_height'] ?? 360)));
+                    $item['gallery_fit'] = in_array(($section['gallery_fit'] ?? 'contain'), ['contain','cover'], true)
+                        ? ($section['gallery_fit'] ?? 'contain') : 'contain';
+                    $item['description_font_size'] = min(28, max(10, (float) ($section['description_font_size'] ?? 15)));
+                    $item['title_font_size'] = min(64, max(12, (float) ($section['title_font_size'] ?? 24)));
+                    $item['price_font_size'] = min(64, max(12, (float) ($section['price_font_size'] ?? 27)));
+                }
+                if ($type === 'product_attributes' || $type === 'product_specs' ||
+                    $designer_component_type === 'product_attributes' ||
+                    $designer_component_type === 'product_specs') {
+                    foreach ([
+                        'show_sku','show_weight','show_vendor','show_category',
+                        'show_gst','show_stock','show_attributes',
+                    ] as $visibility_key) {
+                        $item[$visibility_key] = !array_key_exists($visibility_key, $section)
+                            || (bool) $section[$visibility_key];
+                    }
+                    $item['section_title'] = sanitize_text_field(
+                        $section['section_title'] ?? $section['title'] ?? 'Product information'
+                    );
+                }
+                if ($designer_component_type === 'product_title') {
+                    $item['show_title'] = !array_key_exists('show_title', $section) || (bool) $section['show_title'];
+                    $item['title_text_align'] = in_array(($section['title_text_align'] ?? 'left'), ['left','center','right'], true)
+                        ? ($section['title_text_align'] ?? 'left') : 'left';
+                }
+                if ($designer_component_type === 'product_price') {
+                    foreach (['show_price','show_regular_price','show_sale_price','show_discount'] as $visibility_key) {
+                        $item[$visibility_key] = !array_key_exists($visibility_key, $section)
+                            || (bool) $section[$visibility_key];
+                    }
+                }
+                if ($type === 'product_description' || $designer_component_type === 'product_description') {
                     $item['expanded'] = !empty($section['expanded']);
                     $item['preview_words'] = 80;
                 }
@@ -1254,7 +1312,7 @@ final class ARK_App_Designer {
                     $item['destination_link_type'] = $dest_mode;
                     $item['destination_url'] = $dest_mode === 'chrome' ? $this->clean_url($section['destination_url']) : sanitize_text_field($section['destination_url']);
                 }
-                if ($type === 'product_gallery') {
+                if ($type === 'product_gallery' || $designer_component_type === 'product_gallery') {
                     $item['gallery_height'] = min(600, max(220, absint($section['gallery_height'] ?? 390)));
                     $item['gallery_fit'] = in_array(($section['gallery_fit'] ?? 'contain'), ['contain','cover'], true) ? ($section['gallery_fit'] ?? 'contain') : 'contain';
                     $item['auto_slide'] = !array_key_exists('auto_slide', $section) || (bool) $section['auto_slide'];
