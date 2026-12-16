@@ -1,0 +1,72 @@
+<?php
+/**
+ * ARK App Designer component catalog and publish/read-back contract checks.
+ *
+ * These are static regression checks: CI validates the server-side allow-list,
+ * role preservation and sanitizer rules without requiring a live WordPress DB.
+ */
+$root = dirname(__DIR__);
+$php = file_get_contents($root . '/ark-app-designer.php');
+$checks = [
+    'plugin source is readable' => is_string($php) && strlen($php) > 50000,
+    'Flutter-selected designer role is preserved before storage type normalization' =>
+        strpos($php, "\$section['designer_component_type'] ?? \$type") !== false &&
+        strpos($php, "\$item['designer_component_type'] = \$designer_component_type") !== false,
+    'all four Banner layout roles remain allow-listed' =>
+        strpos($php, "'banner_grid' => ['label' => 'Banner Grid'") !== false &&
+        strpos($php, "'banner_list' => ['label' => 'Banner List'") !== false &&
+        strpos($php, "'banner_scroll' => ['label' => 'Banner Scroll'") !== false &&
+        strpos($php, "'banner_slider' => ['label' => 'Banner Slider'") !== false,
+    'all five Category layout roles remain allow-listed' =>
+        strpos($php, "'category_list' => ['label' => 'Category List'") !== false &&
+        strpos($php, "'category_grid' => ['label' => 'Category Grid'") !== false &&
+        strpos($php, "'category_list_tile' => ['label' => 'Category List Tile'") !== false &&
+        strpos($php, "'category_slider' => ['label' => 'Category Slider'") !== false &&
+        strpos($php, "'category_scroll' => ['label' => 'Category Scroll'") !== false,
+    'Product collection and native roles are all catalogued' =>
+        strpos($php, "'product_grid' => ['label' => 'Product Grid'") !== false &&
+        strpos($php, "'product_carousel' => ['label' => 'Product Slider'") !== false &&
+        strpos($php, "'product_list' => ['label' => 'Product List'") !== false &&
+        strpos($php, "'product_scroll' => ['label' => 'Product Scroll'") !== false &&
+        strpos($php, "'product_gallery' => ['label' => 'Product gallery'") !== false &&
+        strpos($php, "'product_details' => ['label' => 'Product details'") !== false &&
+        strpos($php, "'product_description' => ['label' => 'Description'") !== false &&
+        strpos($php, "'product_attributes' => ['label' => 'Product attributes'") !== false,
+    'product specs legacy role remains available' =>
+        strpos($php, "'product_specs' => ['label' => 'Specifications'") !== false,
+    'section width and product card width remain separate' =>
+        strpos($php, "\$section['card_width'] ?? \$section['view_fraction'] ?? 0.46") !== false &&
+        strpos($php, "min(0.82, max(0.32") !== false,
+    'Product source filters include category tag new arrival best selling wishlist and sale' =>
+        strpos($php, "['latest','new_arrival','featured','sale','category','tag','top_rated','best_selling','wishlist','recent']") !== false &&
+        strpos($php, "\$item['tag_id'] = absint(\$section['tag_id'] ?? 0)") !== false,
+    'Product collection toggles preserve explicit false values' =>
+        strpos($php, "'show_product_image','show_product_title','show_product_price'") !== false &&
+        strpos($php, "'show_product_discount','show_discount','show_wishlist'") !== false &&
+        strpos($php, "'show_share','show_add_to_cart'") !== false &&
+        strpos($php, "!array_key_exists(\$visibility_key, \$section)") !== false,
+    'native Product Details toggles have their own sanitizer' =>
+        strpos($php, "if (\$type === 'product_details' || \$designer_component_type === 'product_details')") !== false &&
+        strpos($php, "'show_add_to_cart','show_buy_now'") !== false,
+    'native Product Attributes toggles have their own sanitizer' =>
+        strpos($php, "if (\$type === 'product_attributes' || \$type === 'product_specs'") !== false &&
+        strpos($php, "'show_sku','show_weight','show_vendor','show_category'") !== false &&
+        strpos($php, "'show_gst','show_stock','show_attributes'") !== false,
+    'Product Gallery sanitizer works from the stable designer role too' =>
+        strpos($php, "if (\$type === 'product_gallery' || \$designer_component_type === 'product_gallery')") !== false,
+    'Product Description sanitizer works from the stable designer role too' =>
+        strpos($php, "if (\$type === 'product_description' || \$designer_component_type === 'product_description')") !== false,
+    'Publish endpoint returns the sanitized configuration for app read-back' =>
+        strpos($php, "'published_config' => \$clean") !== false &&
+        strpos($php, "'config' => \$clean") !== false,
+];
+
+$failed = [];
+foreach ($checks as $label => $passed) {
+    if (!$passed) $failed[] = $label;
+}
+if ($failed) {
+    fwrite(STDERR, "Component publish contract checks failed: " . implode('; ', $failed) . PHP_EOL);
+    exit(1);
+}
+echo "ARK Designer component publish contract checks passed (" . count($checks) . ")." . PHP_EOL;
