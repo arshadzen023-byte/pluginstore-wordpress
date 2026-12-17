@@ -425,7 +425,7 @@ final class ARK_App_Designer {
             'transition' => in_array(($settings['transition'] ?? 'slide'), ['slide','fade','zoom'], true) ? ($settings['transition'] ?? 'slide') : 'slide',
             'height_px' => min(600, max(80, absint($settings['height_px'] ?? $defaults['height_px']))),
             'image_fit' => in_array(($settings['image_fit'] ?? 'cover'), ['cover','contain','fill'], true) ? ($settings['image_fit'] ?? 'cover') : 'cover',
-            'card_width' => min(1.00, max(0.45, (float) ($settings['card_width'] ?? $defaults['card_width']))),
+            'card_width' => min(1.00, max(0.40, (float) ($settings['card_width'] ?? $defaults['card_width']))),
             'slide_gap' => min(32, max(0, absint($settings['slide_gap'] ?? $defaults['slide_gap']))),
             'show_arrows' => !empty($settings['show_arrows']) ? 1 : 0,
             'pagination' => in_array(($settings['pagination'] ?? 'dots'), ['dots','progress','none'], true) ? ($settings['pagination'] ?? 'dots') : 'dots',
