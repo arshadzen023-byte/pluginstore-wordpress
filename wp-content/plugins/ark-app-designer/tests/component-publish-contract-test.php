@@ -8,6 +8,8 @@
 $root = dirname(__DIR__);
 $php = file_get_contents($root . '/ark-app-designer.php');
 $checks = [
+    'SQL Banner view fraction supports the Flutter minimum of forty percent' =>
+        strpos($php, "'card_width' => min(1.00, max(0.40, (float) (\$settings['card_width'] ?? \$defaults['card_width'])))") !== false,
     'Legacy Banner migration preserves fade transition and autoplay interval' =>
         strpos($php, "'transition' => in_array((\$section['transition'] ?? (!empty(\$section['fade']) ? 'fade' : 'slide'))") !== false &&
         strpos($php, "'interval_ms' => \$section['interval_ms'] ?? 3500") !== false,
