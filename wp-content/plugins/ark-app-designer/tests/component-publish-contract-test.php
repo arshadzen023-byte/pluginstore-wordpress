@@ -40,6 +40,19 @@ $checks = [
     'Product source filters include category tag new arrival best selling wishlist and sale' =>
         strpos($php, "['latest','new_arrival','featured','sale','category','tag','top_rated','best_selling','wishlist','recent']") !== false &&
         strpos($php, "\$item['tag_id'] = absint(\$section['tag_id'] ?? 0)") !== false,
+    'Five-percent edge-to-edge Width is not raised during publish sanitization' =>
+        strpos($php, "'width_pct' => [5, 100]") !== false,
+    'Category parent and Show All state are independent and default OFF' =>
+        strpos($php, "\$parent_category_id = absint(\$section['parent_category_id'] ?? \$section['category_id'] ?? 0)") !== false &&
+        strpos($php, "\$show_all_categories = array_key_exists('show_all_categories', \$section)") !== false &&
+        strpos($php, "\$item['category_id'] = \$show_all_categories") !== false &&
+        strpos($php, "\$item['show_all_categories'] = \$show_all_categories") !== false,
+    'Flutter layout aliases normalize to bounded canonical dimensions' =>
+        strpos($php, "'max_width_px' => ['max_width_px', 'max_cross_axis_extent', 'max_width']") !== false &&
+        strpos($php, "'cross_axis_count' => ['cross_axis_count', 'columns']") !== false &&
+        strpos($php, "'cross_aspect_ratio' => ['cross_aspect_ratio', 'card_aspect_ratio']") !== false &&
+        strpos($php, "'fixed_grid_view_count' => ['fixed_grid_view_count', 'limit']") !== false &&
+        strpos($php, "\$item['horizontal'] = array_key_exists('horizontal', \$section)") !== false,
     'Product collection toggles preserve explicit false values' =>
         strpos($php, "'show_product_image','show_product_title','show_product_price'") !== false &&
         strpos($php, "'show_product_discount','show_discount','show_wishlist'") !== false &&

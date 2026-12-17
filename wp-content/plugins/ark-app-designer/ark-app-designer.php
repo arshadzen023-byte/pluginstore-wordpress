@@ -1138,9 +1138,51 @@ final class ARK_App_Designer {
                     // The complete slide collection remains SQL-backed by slider_key.
                     unset($item['items'], $item['slides'], $item['images'], $item['button_url']);
                 }
-                foreach (['width_pct' => [10, 100], 'height_px' => [0, 2000], 'min_height_px' => [0, 2000], 'max_width_px' => [0, 2000], 'padding_top' => [0, 120], 'padding_right' => [0, 120], 'padding_bottom' => [0, 120], 'padding_left' => [0, 120], 'margin_top' => [0, 120], 'margin_right' => [0, 120], 'margin_bottom' => [0, 120], 'margin_left' => [0, 120], 'corner_radius' => [0, 60]] as $layout_key => $range) {
-                    if (isset($section[$layout_key])) $item[$layout_key] = min($range[1], max($range[0], (float) $section[$layout_key]));
+                // Normalize the full Flutter layout contract. Canonical keys are
+                // returned to the app; legacy aliases remain accepted as input.
+                $layout_aliases = [
+                    'width_pct' => ['width_pct', 'width'],
+                    'height_px' => ['height_px', 'height'],
+                    'min_height_px' => ['min_height_px'],
+                    'max_width_px' => ['max_width_px', 'max_cross_axis_extent', 'max_width'],
+                    'main_axis_spacing' => ['main_axis_spacing'],
+                    'cross_axis_spacing' => ['cross_axis_spacing'],
+                    'padding_top' => ['padding_top'],
+                    'padding_right' => ['padding_right'],
+                    'padding_bottom' => ['padding_bottom'],
+                    'padding_left' => ['padding_left'],
+                    'margin_top' => ['margin_top'],
+                    'margin_right' => ['margin_right'],
+                    'margin_bottom' => ['margin_bottom'],
+                    'margin_left' => ['margin_left'],
+                    'corner_radius' => ['corner_radius', 'border_radius'],
+                    'cross_axis_count' => ['cross_axis_count', 'columns'],
+                    'cross_aspect_ratio' => ['cross_aspect_ratio', 'card_aspect_ratio'],
+                    'elevation' => ['elevation', 'card_depth'],
+                    'fixed_grid_view_count' => ['fixed_grid_view_count', 'limit'],
+                ];
+                $layout_ranges = [
+                    'width_pct' => [5, 100], 'height_px' => [0, 2000],
+                    'min_height_px' => [0, 2000], 'max_width_px' => [0, 2000],
+                    'main_axis_spacing' => [0, 120], 'cross_axis_spacing' => [0, 120],
+                    'padding_top' => [0, 120], 'padding_right' => [0, 120],
+                    'padding_bottom' => [0, 120], 'padding_left' => [0, 120],
+                    'margin_top' => [0, 120], 'margin_right' => [0, 120],
+                    'margin_bottom' => [0, 120], 'margin_left' => [0, 120],
+                    'corner_radius' => [0, 100], 'cross_axis_count' => [1, 6],
+                    'cross_aspect_ratio' => [0.2, 3], 'elevation' => [0, 40],
+                    'fixed_grid_view_count' => [1, 100],
+                ];
+                foreach ($layout_aliases as $canonical_key => $aliases) {
+                    foreach ($aliases as $alias_key) {
+                        if (!array_key_exists($alias_key, $section) || !is_numeric($section[$alias_key])) continue;
+                        $range = $layout_ranges[$canonical_key];
+                        $item[$canonical_key] = min($range[1], max($range[0], (float) $section[$alias_key]));
+                        break;
+                    }
                 }
+                $item['horizontal'] = array_key_exists('horizontal', $section)
+                    ? (bool) $section['horizontal'] : false;
                 $item['alignment'] = in_array(($section['alignment'] ?? 'stretch'), ['stretch','left','center','right'], true) ? ($section['alignment'] ?? 'stretch') : 'stretch';
                 $item['section_background'] = sanitize_hex_color($section['section_background'] ?? '') ?: 'transparent';
                 $item['text_color'] = sanitize_hex_color($section['text_color'] ?? '') ?: '#202733';
@@ -1216,6 +1258,18 @@ final class ARK_App_Designer {
                     $item['category_card_style'] = in_array(($section['category_card_style'] ?? 'image'), ['image','elevated','minimal','circle'], true)
                         ? ($section['category_card_style'] ?? 'image') : 'image';
                     $item['show_category_count'] = !empty($section['show_category_count']);
+                    // Preserve the selected parent separately from the effective query.
+                    // Flutter defaults Show All OFF; only explicit true means all categories.
+                    $parent_category_id = absint($section['parent_category_id'] ?? $section['category_id'] ?? 0);
+                    $show_all_categories = array_key_exists('show_all_categories', $section)
+                        ? (bool) $section['show_all_categories'] : false;
+                    $item['parent_category_id'] = $parent_category_id;
+                    $item['show_all_categories'] = $show_all_categories;
+                    $item['category_id'] = $show_all_categories
+                        ? 0 : absint($section['category_id'] ?? $parent_category_id);
+                    $item['limit'] = min(100, max(1, absint(
+                        $section['limit'] ?? $section['fixed_grid_view_count'] ?? ($show_all_categories ? 100 : 8)
+                    )));
                 }
                 if ($type === 'product_delivery') {
                     $item['delivery_style'] = in_array(($section['delivery_style'] ?? 'standard'), ['compact','standard'], true)

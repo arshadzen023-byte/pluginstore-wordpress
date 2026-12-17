@@ -94,3 +94,20 @@ Workflow `.github/workflows/validate-ark-designer.yml` runs:
 - Plugin ZIP packaging as an Actions artifact.
 
 A passing workflow does not replace a real WordPress staging Publish/read-back test and an installed GlowHit device comparison.
+
+
+## Category and dimension defaults
+
+Category keeps `parent_category_id` (remembered parent selection) separate from
+`category_id` (effective query). `show_all_categories` defaults to `false`;
+only explicit ON resets the effective category ID to zero. The item limit accepts
+`fixed_grid_view_count` as an alias and is bounded to 1–100.
+
+The native layout keys normalize server-side from canonical and legacy inputs:
+`height` → `height_px`, `width` → `width_pct`,
+`max_cross_axis_extent` → `max_width_px`,
+`border_radius` → `corner_radius`, `columns` → `cross_axis_count`,
+`card_aspect_ratio` → `cross_aspect_ratio`, `card_depth` → `elevation`,
+and `limit` → `fixed_grid_view_count`. Main/cross-axis spacing, edge padding,
+margins and the explicit horizontal boolean are retained and bounded before the
+published JSON is returned.
