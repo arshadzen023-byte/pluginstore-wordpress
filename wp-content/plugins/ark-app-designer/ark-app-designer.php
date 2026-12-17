@@ -425,7 +425,7 @@ final class ARK_App_Designer {
             'transition' => in_array(($settings['transition'] ?? 'slide'), ['slide','fade','zoom'], true) ? ($settings['transition'] ?? 'slide') : 'slide',
             'height_px' => min(600, max(80, absint($settings['height_px'] ?? $defaults['height_px']))),
             'image_fit' => in_array(($settings['image_fit'] ?? 'cover'), ['cover','contain','fill'], true) ? ($settings['image_fit'] ?? 'cover') : 'cover',
-            'card_width' => min(1.00, max(0.45, (float) ($settings['card_width'] ?? $defaults['card_width']))),
+            'card_width' => min(1.00, max(0.40, (float) ($settings['card_width'] ?? $defaults['card_width']))),
             'slide_gap' => min(32, max(0, absint($settings['slide_gap'] ?? $defaults['slide_gap']))),
             'show_arrows' => !empty($settings['show_arrows']) ? 1 : 0,
             'pagination' => in_array(($settings['pagination'] ?? 'dots'), ['dots','progress','none'], true) ? ($settings['pagination'] ?? 'dots') : 'dots',
@@ -593,11 +593,17 @@ final class ARK_App_Designer {
                             'height_px' => $section['height'] ?? 178,
                             'interval_ms' => $section['interval_ms'] ?? 3500,
                             'autoplay' => $section['autoplay'] ?? true,
-                            'loop_slides' => true,
-                            'transition' => 'slide',
-                            'image_fit' => $section['fit'] ?? 'cover',
-                            'show_arrows' => $section['show_arrows'] ?? false,
-                            'pagination' => !empty($section['show_dots']) ? 'dots' : 'none',
+                            'loop_slides' => !array_key_exists('loop_slides', $section) || !empty($section['loop_slides']),
+                            'transition' => in_array(($section['transition'] ?? (!empty($section['fade']) ? 'fade' : 'slide')), ['slide','fade','zoom'], true)
+                                ? ($section['transition'] ?? (!empty($section['fade']) ? 'fade' : 'slide')) : 'slide',
+                            'image_fit' => $section['fit'] ?? $section['image_fit'] ?? 'cover',
+                            'card_width' => $section['card_width'] ?? $section['view_fraction'] ?? 0.92,
+                            'slide_gap' => $section['slide_gap'] ?? 8,
+                            'show_arrows' => $section['show_arrows'] ?? $section['arrows'] ?? false,
+                            'pagination' => ($section['show_dots'] ?? $section['dots'] ?? true) ? 'dots' : 'none',
+                            'pause_on_interaction' => !array_key_exists('pause_on_interaction', $section)
+                                ? (!array_key_exists('pause', $section) || !empty($section['pause']))
+                                : !empty($section['pause_on_interaction']),
                         ];
                         // Do not wipe a valid SQL slider when an older config has no Children.
                         if (!empty($legacy_slides)) {
@@ -1121,14 +1127,17 @@ final class ARK_App_Designer {
                             'height_px' => $section['height'] ?? 178,
                             'interval_ms' => $section['interval_ms'] ?? 3500,
                             'autoplay' => $section['autoplay'] ?? true,
-                            'loop_slides' => true,
-                            'transition' => 'slide',
-                            'image_fit' => $section['fit'] ?? 'cover',
-                            'card_width' => $section['card_width'] ?? 0.92,
+                            'loop_slides' => !array_key_exists('loop_slides', $section) || !empty($section['loop_slides']),
+                            'transition' => in_array(($section['transition'] ?? (!empty($section['fade']) ? 'fade' : 'slide')), ['slide','fade','zoom'], true)
+                                ? ($section['transition'] ?? (!empty($section['fade']) ? 'fade' : 'slide')) : 'slide',
+                            'image_fit' => $section['fit'] ?? $section['image_fit'] ?? 'cover',
+                            'card_width' => $section['card_width'] ?? $section['view_fraction'] ?? 0.92,
                             'slide_gap' => $section['slide_gap'] ?? 8,
-                            'show_arrows' => $section['show_arrows'] ?? false,
-                            'pagination' => !empty($section['show_dots']) ? 'dots' : 'none',
-                            'pause_on_interaction' => true,
+                            'show_arrows' => $section['show_arrows'] ?? $section['arrows'] ?? false,
+                            'pagination' => ($section['show_dots'] ?? $section['dots'] ?? true) ? 'dots' : 'none',
+                            'pause_on_interaction' => !array_key_exists('pause_on_interaction', $section)
+                                ? (!array_key_exists('pause', $section) || !empty($section['pause']))
+                                : !empty($section['pause_on_interaction']),
                         ];
                         $saved_slider = $this->save_live_slider_payload($slider_key, $legacy_settings, $slides);
                         if (is_wp_error($saved_slider)) return $saved_slider;
