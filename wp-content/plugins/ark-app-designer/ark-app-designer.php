@@ -593,11 +593,17 @@ final class ARK_App_Designer {
                             'height_px' => $section['height'] ?? 178,
                             'interval_ms' => $section['interval_ms'] ?? 3500,
                             'autoplay' => $section['autoplay'] ?? true,
-                            'loop_slides' => true,
-                            'transition' => 'slide',
-                            'image_fit' => $section['fit'] ?? 'cover',
-                            'show_arrows' => $section['show_arrows'] ?? false,
-                            'pagination' => !empty($section['show_dots']) ? 'dots' : 'none',
+                            'loop_slides' => !array_key_exists('loop_slides', $section) || !empty($section['loop_slides']),
+                            'transition' => in_array(($section['transition'] ?? (!empty($section['fade']) ? 'fade' : 'slide')), ['slide','fade','zoom'], true)
+                                ? ($section['transition'] ?? (!empty($section['fade']) ? 'fade' : 'slide')) : 'slide',
+                            'image_fit' => $section['fit'] ?? $section['image_fit'] ?? 'cover',
+                            'card_width' => $section['card_width'] ?? $section['view_fraction'] ?? 0.92,
+                            'slide_gap' => $section['slide_gap'] ?? 8,
+                            'show_arrows' => $section['show_arrows'] ?? $section['arrows'] ?? false,
+                            'pagination' => ($section['show_dots'] ?? $section['dots'] ?? true) ? 'dots' : 'none',
+                            'pause_on_interaction' => !array_key_exists('pause_on_interaction', $section)
+                                ? (!array_key_exists('pause', $section) || !empty($section['pause']))
+                                : !empty($section['pause_on_interaction']),
                         ];
                         // Do not wipe a valid SQL slider when an older config has no Children.
                         if (!empty($legacy_slides)) {
