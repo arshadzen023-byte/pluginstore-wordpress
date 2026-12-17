@@ -1162,7 +1162,7 @@ final class ARK_App_Designer {
                     'fixed_grid_view_count' => ['fixed_grid_view_count', 'limit'],
                 ];
                 $layout_ranges = [
-                    'width_pct' => [10, 100], 'height_px' => [0, 2000],
+                    'width_pct' => [5, 100], 'height_px' => [0, 2000],
                     'min_height_px' => [0, 2000], 'max_width_px' => [0, 2000],
                     'main_axis_spacing' => [0, 120], 'cross_axis_spacing' => [0, 120],
                     'padding_top' => [0, 120], 'padding_right' => [0, 120],
