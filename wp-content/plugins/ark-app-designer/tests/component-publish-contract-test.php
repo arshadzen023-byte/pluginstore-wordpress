@@ -16,6 +16,9 @@ $checks = [
         strpos($php, "'show_arrows' => \$section['show_arrows'] ?? \$section['arrows'] ?? false") !== false &&
         strpos($php, "'pause_on_interaction' => !array_key_exists('pause_on_interaction', \$section)") !== false,
 
+    'current Publish sanitizer and legacy migration both preserve Banner Style settings' =>
+        substr_count($php, "'transition' => in_array((\$section['transition'] ?? (!empty(\$section['fade']) ? 'fade' : 'slide'))") >= 2 &&
+        substr_count($php, "'pause_on_interaction' => !array_key_exists('pause_on_interaction', \$section)") >= 2,
     'plugin source is readable' => is_string($php) && strlen($php) > 50000,
     'Flutter-selected designer role is preserved before storage type normalization' =>
         strpos($php, "\$section['designer_component_type'] ?? \$type") !== false &&
