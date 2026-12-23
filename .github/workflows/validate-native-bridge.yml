@@ -33,7 +33,7 @@ jobs:
         run: |
           set -euo pipefail
           FILE=wp-content/plugins/ark-native-api-bridge/ark-native-api-bridge.php
-          for route in "/health" "/auth/login" "/customer/login" "/customer/me" "/customer/orders" "/customer/addresses" "/orders/attach" "/payment/config" "/payment/upi-submit" "/designer/config" "/designer/media"; do
+          for route in "/health" "/auth/login" "/customer/login" "/customer/me" "/customer/orders" "/customer/addresses" "/orders/attach" "/payment/config" "/payment/upi-submit" "/designer/config" "/designer/media" "/designer/order-animation"; do
             grep -Fq "'${route}'" "$FILE" || { echo "Missing required route: $route"; exit 1; }
           done
           grep -Fq "'/product-data/(?P<id>" "$FILE" || { echo "Missing native Product data route."; exit 1; }
@@ -45,8 +45,8 @@ jobs:
         run: |
           mkdir -p dist
           cd wp-content/plugins
-          zip -r ../../dist/ark-glowhit-native-commerce-bridge-2.2.5.zip ark-native-api-bridge
-          unzip -t ../../dist/ark-glowhit-native-commerce-bridge-2.2.5.zip
+          zip -r ../../dist/ark-glowhit-native-commerce-bridge-2.2.7.zip ark-native-api-bridge
+          unzip -t ../../dist/ark-glowhit-native-commerce-bridge-2.2.7.zip
       - name: Upload installable plugin ZIP
         uses: actions/upload-artifact@v4
         with:
