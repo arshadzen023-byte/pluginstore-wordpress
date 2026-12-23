@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ARK GlowHit Native Commerce Bridge
  * Description: Unified secure native commerce API for GlowHit Flutter: customer auth, addresses, orders, wishlist, payment configuration and UPI proof submission.
- * Version: 2.2.6
+ * Version: 2.2.7
  * Author: ARK
  * Requires PHP: 8.0
  * Requires Plugins: woocommerce
@@ -173,6 +173,11 @@ final class ARK_Native_API_Bridge {
                 'callback' => [$this, 'designer_media_upload'],
                 'permission_callback' => [$this, 'authorize_admin'],
             ],
+        ]);
+        register_rest_route(self::NS, '/designer/order-animation', [
+            'methods' => WP_REST_Server::CREATABLE,
+            'callback' => [$this, 'designer_order_animation_upload'],
+            'permission_callback' => [$this, 'authorize_admin'],
         ]);
     }
 
@@ -352,6 +357,85 @@ final class ARK_Native_API_Bridge {
             'thumbnail_url' => esc_url_raw($thumbnail),
             'alt_text' => sanitize_text_field(get_post_meta($attachment_id, '_wp_attachment_image_alt', true)),
             'mime_type' => sanitize_text_field((string) get_post_mime_type($attachment_id)),
+        ]);
+    }
+
+    /**
+     * Store a validated Lottie JSON animation in this WordPress install's
+     * tenant-owned uploads directory. This is deliberately separate from the
+     * Media Library image endpoint because JSON is not image media.
+     */
+    public function designer_order_animation_upload($request) {
+        if (!current_user_can('upload_files')) {
+            return new WP_Error('ark_order_animation_forbidden', 'Your WordPress account cannot upload files.', ['status' => 403]);
+        }
+
+        $files = $request->get_file_params();
+        $file = is_array($files) ? ($files['file'] ?? null) : null;
+        if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            return new WP_Error('ark_order_animation_missing', 'Choose a Lottie JSON file first.', ['status' => 400]);
+        }
+
+        $tmp_name = (string) ($file['tmp_name'] ?? '');
+        $declared_size = (int) ($file['size'] ?? 0);
+        if ($tmp_name === '' || !is_file($tmp_name) || !is_readable($tmp_name)) {
+            return new WP_Error('ark_order_animation_unreadable', 'WordPress could not read the uploaded JSON file.', ['status' => 400]);
+        }
+        $actual_size = (int) filesize($tmp_name);
+        if ($actual_size < 2 || $actual_size > 2 * MB_IN_BYTES || ($declared_size > 0 && $declared_size !== $actual_size)) {
+            return new WP_Error('ark_order_animation_size', 'Lottie JSON must be smaller than 2 MB.', ['status' => 413]);
+        }
+
+        $original_name = sanitize_file_name((string) ($file['name'] ?? 'order-animation.json'));
+        if (strtolower(pathinfo($original_name, PATHINFO_EXTENSION)) !== 'json') {
+            return new WP_Error('ark_order_animation_type', 'Only Lottie .json files are supported.', ['status' => 415]);
+        }
+
+        $contents = file_get_contents($tmp_name);
+        if (!is_string($contents) || $contents === '') {
+            return new WP_Error('ark_order_animation_read', 'The uploaded JSON file is empty.', ['status' => 400]);
+        }
+        $animation = json_decode($contents, true);
+        if (json_last_error() !== JSON_ERROR_NONE || !is_array($animation) ||
+            empty($animation['v']) || !isset($animation['layers']) ||
+            !is_array($animation['layers']) || count($animation['layers']) < 1) {
+            return new WP_Error('ark_order_animation_invalid', 'The file is not a valid Lottie animation JSON.', ['status' => 422]);
+        }
+
+        if (!class_exists('ARK_App_Designer') || !method_exists('ARK_App_Designer', 'ensure_owner_uuid')) {
+            return new WP_Error('ark_order_animation_designer_missing', 'ARK App Designer must be active before uploading an order animation.', ['status' => 503]);
+        }
+        $tenant_uuid = (string) ARK_App_Designer::ensure_owner_uuid();
+        if (!function_exists('wp_is_uuid') || !wp_is_uuid($tenant_uuid)) {
+            return new WP_Error('ark_order_animation_tenant', 'This WordPress installation has no valid Designer tenant ID.', ['status' => 500]);
+        }
+
+        $uploads = wp_upload_dir();
+        if (!empty($uploads['error']) || empty($uploads['basedir']) || empty($uploads['baseurl'])) {
+            return new WP_Error('ark_order_animation_upload_dir', 'WordPress uploads storage is unavailable.', ['status' => 500]);
+        }
+        $relative_dir = 'ark-order-animations/' . $tenant_uuid;
+        $target_dir = trailingslashit($uploads['basedir']) . $relative_dir;
+        if (!wp_mkdir_p($target_dir)) {
+            return new WP_Error('ark_order_animation_mkdir', 'WordPress could not create the tenant animation folder.', ['status' => 500]);
+        }
+
+        $filename = wp_unique_filename($target_dir, $original_name);
+        $target = trailingslashit($target_dir) . $filename;
+        $written = file_put_contents($target, $contents, LOCK_EX);
+        if ($written === false || $written !== $actual_size) {
+            if (is_file($target)) @unlink($target);
+            return new WP_Error('ark_order_animation_write', 'WordPress could not save the Lottie JSON file.', ['status' => 500]);
+        }
+        @chmod($target, 0644);
+
+        $animation_url = trailingslashit($uploads['baseurl']) . $relative_dir . '/' . rawurlencode($filename);
+        return rest_ensure_response([
+            'success' => true,
+            'animation_url' => esc_url_raw($animation_url),
+            'tenant_id' => $tenant_uuid,
+            'filename' => $filename,
+            'size' => $written,
         ]);
     }
 
