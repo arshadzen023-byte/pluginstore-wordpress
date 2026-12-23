@@ -186,7 +186,7 @@ final class ARK_Native_API_Bridge {
         return rest_ensure_response([
             'success' => true,
             'plugin' => 'ARK GlowHit Native Commerce Bridge',
-            'version' => '2.2.6',
+            'version' => '2.2.7',
             'woocommerce_active' => (bool) $woocommerce_active,
             'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : '',
             'routes' => [
@@ -197,6 +197,7 @@ final class ARK_Native_API_Bridge {
                 'order_attach' => rest_url(self::NS . '/orders/attach'),
                 'payment_config' => rest_url(self::NS . '/payment/config'),
                 'upi_submit' => rest_url(self::NS . '/payment/upi-submit'),
+                'order_animation_upload' => rest_url(self::NS . '/designer/order-animation'),
             ],
         ]);
     }
