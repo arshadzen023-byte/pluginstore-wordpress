@@ -105,6 +105,36 @@ final class ARK_App_Designer {
                 'size' => 58,
                 'pages' => ['home','categories','product','account'],
             ],
+            'order_confirmation' => [
+                'enabled' => true,
+                'design' => 'premium',
+                'animation_type' => 'lottie',
+                'animation_url' => '',
+                'animation_attachment_id' => 0,
+                'animation_tenant_id' => self::ensure_owner_uuid(),
+                'animation_repeat' => true,
+                'animation_height' => 190,
+                'title' => 'Order placed successfully!',
+                'description' => 'Thank you! Your order has been sent to the store.',
+                'show_title' => true,
+                'show_description' => true,
+                'show_order_id' => true,
+                'show_amount' => true,
+                'show_payment_status' => true,
+                'show_order_status' => true,
+                'show_payment_method' => true,
+                'show_customer_name' => true,
+                'show_order_date' => true,
+                'show_items' => true,
+                'show_shipping_address' => true,
+                'show_recommended_products' => true,
+                'background_color' => '#F5F7FB',
+                'surface_color' => '#FFFFFF',
+                'primary_color' => '#51408F',
+                'accent_color' => '#16A05A',
+                'text_color' => '#202733',
+                'muted_color' => '#727985',
+            ],
             'celebration' => [
                 'enabled' => false,
                 'duration_ms' => 4200,
@@ -981,6 +1011,33 @@ final class ARK_App_Designer {
         $celebration['duration_ms'] = min(10000, max(1000, absint($celebration['duration_ms'] ?? 4200)));
         $celebration['pages'] = ['home'];
         $clean['celebration'] = $celebration;
+
+        // Order Confirmation is a first-class published setting consumed by the
+        // native Flutter confirmation screen. Keep explicit false visibility
+        // values and bind uploaded animations to this WordPress installation.
+        $order_confirmation = is_array($clean['order_confirmation'] ?? null)
+            ? self::merge_config_defaults($base['order_confirmation'], $clean['order_confirmation'])
+            : $base['order_confirmation'];
+        $order_confirmation['enabled'] = !empty($order_confirmation['enabled']);
+        $order_confirmation['design'] = in_array(($order_confirmation['design'] ?? 'premium'), ['premium','celebration','minimal','custom'], true)
+            ? $order_confirmation['design'] : 'premium';
+        $order_confirmation['animation_type'] = in_array(($order_confirmation['animation_type'] ?? 'lottie'), ['lottie','image'], true)
+            ? $order_confirmation['animation_type'] : 'lottie';
+        $order_confirmation['animation_url'] = $this->clean_url($order_confirmation['animation_url'] ?? '');
+        $order_confirmation['animation_attachment_id'] = absint($order_confirmation['animation_attachment_id'] ?? 0);
+        $order_confirmation['animation_tenant_id'] = self::ensure_owner_uuid();
+        $order_confirmation['animation_repeat'] = !empty($order_confirmation['animation_repeat']);
+        $order_confirmation['animation_height'] = min(360, max(90, absint($order_confirmation['animation_height'] ?? 190)));
+        $order_confirmation['title'] = sanitize_text_field($order_confirmation['title'] ?? '');
+        $order_confirmation['description'] = sanitize_textarea_field($order_confirmation['description'] ?? '');
+        foreach (['show_title','show_description','show_order_id','show_amount','show_payment_status','show_order_status','show_payment_method','show_customer_name','show_order_date','show_items','show_shipping_address','show_recommended_products'] as $visibility_key) {
+            $order_confirmation[$visibility_key] = !empty($order_confirmation[$visibility_key]);
+        }
+        foreach (['background_color','surface_color','primary_color','accent_color','text_color','muted_color'] as $color_key) {
+            $order_confirmation[$color_key] = sanitize_hex_color($order_confirmation[$color_key] ?? '')
+                ?: ($base['order_confirmation'][$color_key] ?? '#FFFFFF');
+        }
+        $clean['order_confirmation'] = $order_confirmation;
 
         $pages = is_array($clean['pages'] ?? null) ? $clean['pages'] : [];
         $allowed_pages = ['home','search','categories','product','account','wishlist'];
