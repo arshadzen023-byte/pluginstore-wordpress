@@ -41,6 +41,8 @@ jobs:
             grep -Fq "$field" "$FILE" || { echo "Missing native product field: $field"; exit 1; }
           done
           echo "All required native API routes and Product Page metadata fields are present."
+      - name: Run tenant Lottie upload contract checks
+        run: php wp-content/plugins/ark-native-api-bridge/tests/order-animation-upload-contract-test.php
       - name: Package installable WordPress plugin
         run: |
           mkdir -p dist
