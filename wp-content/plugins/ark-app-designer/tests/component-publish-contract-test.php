@@ -21,6 +21,16 @@ $checks = [
     'current Publish sanitizer and legacy migration both preserve Banner Style settings' =>
         substr_count($php, "'transition' => in_array((\$section['transition'] ?? (!empty(\$section['fade']) ? 'fade' : 'slide'))") >= 2 &&
         substr_count($php, "'pause_on_interaction' => !array_key_exists('pause_on_interaction', \$section)") >= 2,
+    'Order Confirmation defaults are part of the published configuration' =>
+        strpos($php, "'order_confirmation' => [") !== false &&
+        strpos($php, "'animation_tenant_id' => self::ensure_owner_uuid()") !== false,
+    'Order Confirmation sanitizer validates animation design and preserves visibility keys' =>
+        strpos($php, "['premium','celebration','minimal','custom']") !== false &&
+        strpos($php, "['lottie','image']") !== false &&
+        strpos($php, "'animation_height'] = min(360, max(90") !== false &&
+        strpos($php, "foreach (['show_title','show_description','show_order_id'") !== false,
+    'Order Confirmation custom theme colors are sanitized' =>
+        strpos($php, "foreach (['background_color','surface_color','primary_color','accent_color','text_color','muted_color']") !== false,
     'plugin source is readable' => is_string($php) && strlen($php) > 50000,
     'Flutter-selected designer role is preserved before storage type normalization' =>
         strpos($php, "\$section['designer_component_type'] ?? \$type") !== false &&
