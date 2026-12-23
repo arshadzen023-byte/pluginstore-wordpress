@@ -1,10 +1,14 @@
 # ARK App Designer WordPress Plugin
 
-**Plugin:** ARK App Designer 1.19.0  
+**Plugin:** ARK App Designer 1.20.0  
 **GlowHit app engine:** 1.0.41 (build 41)  
 **Companion app:** ARK Studio 1.0.0
 
 ARK App Designer controls supported Flutter app layouts and splash configuration from WordPress. Install it as a separate plugin next to WooCommerce and the ARK App Push Notifications plugin.
+
+## 1.20.0 — Native Order Confirmation settings
+- Adds published Order Confirmation defaults and strict server-side sanitization for design, animation, visibility and theme colors.
+- Stores tenant-scoped Lottie JSON URLs in the public native configuration.
 
 ## 1.17.2 Native page routing, theme and animation fixes
 - Opens Categories, Wishlist and Account in the full native app page shell when selected from an in-app component link, including page heading, back navigation, background, status bar and navigation bar styling.
@@ -23,7 +27,7 @@ ARK App Designer controls supported Flutter app layouts and splash configuration
 - Native section and gallery keys keep image/slider state stable while scrolling; image requests use the cached image layer.
 
 ## Install
-1. Download the `ark-app-designer` folder as a ZIP, or use the GitHub Actions artifact `ark-app-designer-1.19.0`.
+1. Download the `ark-app-designer` folder as a ZIP, or use the GitHub Actions artifact `ark-app-designer-1.20.0`.
 2. WordPress Admin → Plugins → Add Plugin → Upload Plugin.
 3. Upload and activate **ARK App Designer**.
 4. Open **ARK App Designer** in the WordPress admin menu.

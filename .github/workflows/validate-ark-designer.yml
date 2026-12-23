@@ -51,7 +51,7 @@ jobs:
         run: |
           mkdir -p dist
           cd wp-content/plugins
-          zip -r ../../dist/ark-app-designer-1.19.0.zip ark-app-designer
+          zip -r ../../dist/ark-app-designer-1.20.0.zip ark-app-designer
           zip -r ../../dist/ark-native-app-builder-0.3.0.zip ark-native-app-builder
           zip -r ../../dist/ark-build-broker-0.1.0.zip ark-build-broker
           zip -r ../../dist/ark-woo-product-promo-slider-1.1.2.zip ark-woo-product-promo-slider
@@ -83,7 +83,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ark-native-wordpress-plugins-1.19.0
+          name: ark-native-wordpress-plugins-1.20.0
           path: |
             dist/ark-app-designer-1.19.0.zip
             dist/ark-native-app-builder-0.3.0.zip
