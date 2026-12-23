@@ -8,8 +8,8 @@ $checks = [
     'Lottie upload route is registered' =>
         strpos($php, 'register_rest_route(self::NS, \'/designer/order-animation\'') !== false,
     'Lottie upload route requires administrator authorization' =>
-        strpos($php, "'callback' => [$this, 'designer_order_animation_upload']") !== false &&
-        strpos($php, "'permission_callback' => [$this, 'authorize_admin']") !== false,
+        strpos($php, "'callback' => [\$this, 'designer_order_animation_upload']") !== false &&
+        strpos($php, "'permission_callback' => [\$this, 'authorize_admin']") !== false,
     'Upload requires the WordPress upload capability' =>
         strpos($php, "current_user_can('upload_files')") !== false,
     'Upload enforces the two megabyte size limit' =>
@@ -19,10 +19,10 @@ $checks = [
         strpos($php, '!is_array($animation[\'layers\'])') !== false &&
         strpos($php, 'empty($animation[\'v\'])') !== false,
     'Animation files are isolated under the Designer tenant UUID' =>
-        strpos($php, 'ark-order-animations/\' . $tenant_uuid') !== false &&
-        strpos($php, "'tenant_id' => $tenant_uuid") !== false,
+        strpos($php, "ark-order-animations/' . \$tenant_uuid") !== false &&
+        strpos($php, "'tenant_id' => \$tenant_uuid") !== false,
     'Upload response returns the native app animation URL' =>
-        strpos($php, "'animation_url' => esc_url_raw($animation_url)") !== false,
+        strpos($php, "'animation_url' => esc_url_raw(\$animation_url)") !== false,
 ];
 $failed = [];
 foreach ($checks as $label => $passed) {
