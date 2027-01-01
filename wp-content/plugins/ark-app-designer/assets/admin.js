@@ -26,16 +26,72 @@ jQuery(function($){
   function markDirty(){state.dirty=true;$('#ark-version-label').text('Unsaved changes');}
   function renderPages(){
     $pages.empty();
-    allPageKeys().forEach(key=>{
+    const orderedCustom=customPageKeys().sort((a,b)=>{
+      const ai=Number(state.config.pages[a]?.position_index??999999);
+      const bi=Number(state.config.pages[b]?.position_index??999999);
+      return ai-bi || a.localeCompare(b);
+    });
+    [...fixedPageKeys,...orderedCustom].forEach(key=>{
       const custom=isCustomPage(key);
-      $('<button class="ark-page-btn"></button>')
+      const row=$('<div class="ark-page-row"></div>').attr('data-page-row',key).toggleClass('active',state.page===key);
+      const button=$('<button class="ark-page-btn"></button>')
         .toggleClass('active',state.page===key)
         .toggleClass('ark-custom-page-btn',custom)
         .text((custom?'▧  ':'▣  ')+pageLabel(key))
-        .attr('data-page',key)
-        .appendTo($pages);
+        .attr('data-page',key);
+      row.append(button);
+      if(custom){
+        const actions=$('<details class="ark-custom-page-actions"><summary aria-label="Manage page">⋮</summary><div class="ark-custom-page-action-list"></div></details>');
+        const menu=actions.find('.ark-custom-page-action-list');
+        const action=(label,handler)=>$('<button type="button"></button>').text(label).on('click',event=>{event.stopPropagation();actions.prop('open',false);handler();});
+        menu.append(action('Edit title',()=>renameCustomPage(key)));
+        menu.append(action('Duplicate',()=>duplicateCustomPage(key)));
+        menu.append(action('Delete',()=>deleteCustomPage(key)));
+        menu.append(action('Move up',()=>moveCustomPage(key,-1)));
+        menu.append(action('Move down',()=>moveCustomPage(key,1)));
+        row.append(actions);
+      }
+      $pages.append(row);
     });
     $('#ark-page-settings').toggle(isCustomPage());
+  }
+  function renameCustomPage(key){
+    const current=state.config.pages[key];if(!current)return;
+    const title=window.prompt('Edit page title',String(current.title||pageLabel(key)));
+    if(title===null||!title.trim())return;
+    current.title=title.trim();markDirty();render();toast('Page title updated. Publish to sync.');
+  }
+  function duplicateCustomPage(key){
+    const source=state.config.pages[key];if(!source)return;
+    const title=String(source.title||pageLabel(key))+' (Copy)';
+    const slug=title.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,32)||('copy_'+Date.now().toString(16));
+    let next='custom_'+slug,n=2;while(state.config.pages[next])next='custom_'+slug+'_'+n++;
+    const clone=JSON.parse(JSON.stringify(source));clone.title=title;clone.custom_page=true;
+    clone.sections=(clone.sections||[]).map(section=>({...section,id:'ark_'+Date.now().toString(16)+'_'+Math.random().toString(16).slice(2,8)}));
+    clone.position_index=customPageKeys().length;
+    state.config.pages[next]=clone;state.page=next;state.selected=null;state.view='page';markDirty();render();
+    toast('Page duplicated. Publish to sync.');
+  }
+  function deleteCustomPage(key){
+    const page=state.config.pages[key];if(!page)return;
+    if(!window.confirm('Delete "'+(page.title||key)+'" and all its components?'))return;
+    delete state.config.pages[key];
+    const fallback=customPageKeys()[0]||'home';
+    Object.values(state.config.pages).forEach(item=>{
+      if(item&&item.heading_settings&&Array.isArray(item.heading_settings.visible_pages))
+        item.heading_settings.visible_pages=item.heading_settings.visible_pages.filter(value=>value!==key);
+    });
+    state.config.navigation?.items?.forEach(item=>{if(item.url===key)item.url='home';});
+    state.config.floating_actions&&Object.values(state.config.floating_actions).forEach(item=>{if(item?.link_value==='page:'+key)item.link_value='page:home';});
+    if(state.page===key){state.page=fallback;state.selected=null;}
+    markDirty();render();toast('Page deleted. Publish to sync.');
+  }
+  function moveCustomPage(key,direction){
+    const list=customPageKeys().sort((a,b)=>Number(state.config.pages[a]?.position_index??999999)-Number(state.config.pages[b]?.position_index??999999));
+    const from=list.indexOf(key),to=from+direction;if(from<0||to<0||to>=list.length)return;
+    [list[from],list[to]]=[list[to],list[from]];
+    list.forEach((pageKey,index)=>{state.config.pages[pageKey].position_index=index;});
+    markDirty();render();
   }
   function renderComponents(){
     $components.empty();
@@ -1583,7 +1639,7 @@ jQuery(function($){
     collapseState.right=!collapseState.right;workspace.toggleClass('ark-right-collapsed',collapseState.right);
     $(this).attr('aria-label',collapseState.right?'Expand properties panel':'Collapse properties panel').attr('aria-expanded',String(!collapseState.right));
   });
-  $('#ark-pages').on('click','button',function(){state.page=$(this).data('page');state.selected=null;state.view='page';render();});
+  $('#ark-pages').on('click','button.ark-page-btn',function(){state.page=$(this).data('page');state.selected=null;state.view='page';render();});
   $('#ark-add-page').on('click',openAddPageDialog);
   $('#ark-components').on('click','button',function(){addComponent($(this).data('type'));});
   $('.ark-quick-link').on('click',function(){state.view=$(this).data('view');state.selected=null;renderInspector();});

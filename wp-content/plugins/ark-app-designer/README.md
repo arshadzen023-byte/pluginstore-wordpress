@@ -1,6 +1,12 @@
 # ARK App Designer WordPress Plugin
 
-**Plugin:** ARK App Designer 1.20.0  
+## 1.20.1 — Custom page management and native destinations
+- Adds admin edit-title, duplicate, delete and reorder controls for custom pages.
+- Preserves and sanitizes custom-page description, theme, app bar, floating actions, action list, background image/video URL and ordering through publish/read-back.
+- Keeps the persistent WordPress-install owner UUID as the Designer tenant identity; separate WordPress installations retain independent options and owner IDs.
+
+
+**Plugin:** ARK App Designer 1.20.1  
 **GlowHit app engine:** 1.0.41 (build 41)  
 **Companion app:** ARK Studio 1.0.0
 
