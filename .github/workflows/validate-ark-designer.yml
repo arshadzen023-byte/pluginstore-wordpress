@@ -47,13 +47,15 @@ jobs:
         run: php wp-content/plugins/ark-app-designer/tests/component-publish-contract-test.php
       - name: Run custom page delete regression checks
         run: php wp-content/plugins/ark-app-designer/tests/custom-page-delete-regression-test.php
+      - name: Run Banner video media regression checks
+        run: php wp-content/plugins/ark-app-designer/tests/banner-video-media-regression-test.php
       - name: Validate Promo Slider PHP syntax
         run: php -l wp-content/plugins/ark-woo-product-promo-slider/ark-woo-product-promo-slider.php
       - name: Package updated WordPress plugins
         run: |
           mkdir -p dist
           cd wp-content/plugins
-          zip -r ../../dist/ark-app-designer-1.20.2.zip ark-app-designer
+          zip -r ../../dist/ark-app-designer-1.20.3.zip ark-app-designer
           zip -r ../../dist/ark-native-app-builder-0.3.0.zip ark-native-app-builder
           zip -r ../../dist/ark-build-broker-0.1.0.zip ark-build-broker
           zip -r ../../dist/ark-woo-product-promo-slider-1.1.2.zip ark-woo-product-promo-slider
@@ -63,7 +65,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           mkdir -p /tmp/ark-plugin-downloads
-          cp dist/ark-app-designer-1.20.2.zip /tmp/ark-plugin-downloads/
+          cp dist/ark-app-designer-1.20.3.zip /tmp/ark-plugin-downloads/
           cp dist/ark-native-app-builder-0.3.0.zip /tmp/ark-plugin-downloads/
           cp dist/ark-build-broker-0.1.0.zip /tmp/ark-plugin-downloads/
           cp dist/ark-woo-product-promo-slider-1.1.2.zip /tmp/ark-plugin-downloads/
@@ -77,7 +79,7 @@ jobs:
           fi
           git rm -rf . >/dev/null 2>&1 || true
           cp /tmp/ark-plugin-downloads/*.zip .
-          git add ark-app-designer-1.20.2.zip ark-native-app-builder-0.3.0.zip ark-build-broker-0.1.0.zip ark-woo-product-promo-slider-1.1.2.zip
+          git add ark-app-designer-1.20.3.zip ark-native-app-builder-0.3.0.zip ark-build-broker-0.1.0.zip ark-woo-product-promo-slider-1.1.2.zip
           git commit -m "Publish installable WordPress plugin ZIPs"
           git push https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY.git HEAD:plugin-downloads --force
 
@@ -85,9 +87,9 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ark-native-wordpress-plugins-1.20.2
+          name: ark-native-wordpress-plugins-1.20.3
           path: |
-            dist/ark-app-designer-1.20.2.zip
+            dist/ark-app-designer-1.20.3.zip
             dist/ark-native-app-builder-0.3.0.zip
             dist/ark-build-broker-0.1.0.zip
             dist/ark-woo-product-promo-slider-1.1.2.zip
