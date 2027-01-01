@@ -15,7 +15,7 @@ $checks = [
     'plugin header and class versions match' => preg_match('/^\\s*\\* Version:\\s*([0-9.]+)/m', $php, $m) && strpos($php, "const VERSION = '" . $m[1] . "'") !== false,
     'publish response returns the sanitized configuration for native round-trip verification' => strpos($php, "'published_config' => \$clean") !== false && strpos($php, "'config' => \$clean") !== false,
     'nested component properties are promoted without overriding top-level fields' => strpos($php, '$nested_properties = is_array($section[\'properties\'] ?? null)') !== false && strpos($php, 'array_key_exists($property_key, $section)') !== false,
-    'nested properties map is retained for round-trip verification' => strpos($php, "'properties' => \$nested_properties") !== false,
+    'nested properties map is retained for round-trip verification' => strpos($php, "$" . "item['properties'] = $" . "nested_properties") !== false,
     'Product List visibility and price fields survive native publish' => strpos($php, "'show_product_image','show_product_title','show_product_price'") !== false && strpos($php, "'show_product_discount','show_discount','show_wishlist'") !== false && strpos($php, "'show_share','show_add_to_cart'") !== false,
     'large associative component property maps are preserved beyond 100 keys' => strpos($php, '$is_list = $value === [] || array_keys($value) === range(0, count($value) - 1);') !== false && strpos($php, 'array_slice($value, 0, 500, true)') !== false,
     'list payloads remain capped independently from component property maps' => strpos($php, '? array_slice($value, 0, 100)') !== false,
