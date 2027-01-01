@@ -92,6 +92,11 @@ $checks = [
         strpos($php, "if (\$type === 'product_gallery' || \$designer_component_type === 'product_gallery')") !== false,
     'Product Description sanitizer works from the stable designer role too' =>
         strpos($php, "if (\$type === 'product_description' || \$designer_component_type === 'product_description')") !== false,
+    'custom page background and per-page controls are sanitized and retained' =>
+        strpos($php, "$" . "page['background_color'] = sanitize_hex_color") !== false &&
+        strpos($php, "$" . "page['app_bar']['enabled'] = !array_key_exists('enabled'") !== false &&
+        strpos($php, "$" . "page['floating_actions']['enabled'] = (bool)") !== false &&
+        strpos($php, "$" . "page['navigation_bar']['visible'] = !array_key_exists('visible'") !== false,
     'custom pages preserve title description theme app bar actions backgrounds and order' =>
         strpos($php, "$" . "page['description'] = sanitize_textarea_field") !== false &&
         strpos($php, "$" . "page['background_video_url'] = $" . "this->clean_url") !== false &&
