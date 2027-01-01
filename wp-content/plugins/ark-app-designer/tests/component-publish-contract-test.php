@@ -92,6 +92,21 @@ $checks = [
         strpos($php, "if (\$type === 'product_gallery' || \$designer_component_type === 'product_gallery')") !== false,
     'Product Description sanitizer works from the stable designer role too' =>
         strpos($php, "if (\$type === 'product_description' || \$designer_component_type === 'product_description')") !== false,
+    'custom pages preserve title description theme app bar actions backgrounds and order' =>
+        strpos($php, "$" . "page['description'] = sanitize_textarea_field") !== false &&
+        strpos($php, "$" . "page['background_video_url'] = $" . "this->clean_url") !== false &&
+        strpos($php, "$" . "page['app_bar'] = is_array") !== false &&
+        strpos($php, "$" . "page['floating_actions'] = is_array") !== false &&
+        strpos($php, "$" . "page['position_index'] = min(999999") !== false,
+    'each WordPress installation owns a persistent Designer UUID for tenant separation' =>
+        strpos($php, "const OWNER_UUID = 'ark_app_designer_owner_uuid'") !== false &&
+        strpos($php, "public static function ensure_owner_uuid()") !== false &&
+        strpos($php, "update_option(self::OWNER_UUID, $owner_uuid, false)") !== false,
+    'custom page editor exposes edit duplicate delete and reorder actions' =>
+        strpos(file_get_contents($root . '/assets/admin.js'), 'function renameCustomPage') !== false &&
+        strpos(file_get_contents($root . '/assets/admin.js'), 'function duplicateCustomPage') !== false &&
+        strpos(file_get_contents($root . '/assets/admin.js'), 'function deleteCustomPage') !== false &&
+        strpos(file_get_contents($root . '/assets/admin.js'), 'function moveCustomPage') !== false,
     'Publish endpoint returns the sanitized configuration for app read-back' =>
         strpos($php, "'published_config' => \$clean") !== false &&
         strpos($php, "'config' => \$clean") !== false,
