@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ARK App Designer
  * Description: Server-driven visual app designer for ARK Native / GlowHit Flutter apps, including live layout, navigation, theme, splash and Order Confirmation configuration.
- * Version: 1.20.1
+ * Version: 1.20.3
  * Author: ARK
  * Requires PHP: 7.4
  */
@@ -10,7 +10,7 @@
 if (!defined('ABSPATH')) exit;
 
 final class ARK_App_Designer {
-    const VERSION = '1.20.1';
+    const VERSION = '1.20.3';
     const PUBLISHED = 'ark_app_designer_published';
     const DRAFT = 'ark_app_designer_draft';
     const REVISIONS = 'ark_app_designer_revisions';
@@ -313,6 +313,8 @@ final class ARK_App_Designer {
             attachment_id bigint(20) unsigned NOT NULL DEFAULT 0,
             image_url text NOT NULL,
             image_srcset text NULL,
+            media_type varchar(12) NOT NULL DEFAULT 'image',
+            mime_type varchar(100) NOT NULL DEFAULT '',
             title varchar(191) NOT NULL DEFAULT '',
             subtitle text NULL,
             alt_text varchar(191) NOT NULL DEFAULT '',
@@ -341,6 +343,13 @@ final class ARK_App_Designer {
             self::create_live_slider_tables();
             $this->migrate_legacy_banner_sliders();
             update_option('ark_app_designer_live_slider_schema', 2, false);
+        }
+        $live_slider_schema = absint(get_option('ark_app_designer_live_slider_schema', 0));
+        if ($live_slider_schema < 3) {
+            // Add media_type and mime_type to existing SQL slider items.
+            // dbDelta preserves all existing image records and adds defaults.
+            self::create_live_slider_tables();
+            update_option('ark_app_designer_live_slider_schema', 3, false);
         }
 
         // Upgrade existing Draft and Published documents without resetting any
@@ -414,6 +423,76 @@ final class ARK_App_Designer {
         return [$type, sanitize_text_field($value)];
     }
 
+    /**
+     * Normalize one WordPress Media Library child for the SQL-backed Banner store.
+     * Images keep their responsive large/srcset URLs; videos use the original
+     * attachment URL and a separate media_type/mime_type marker.
+     */
+    private function resolve_live_slider_media($slide) {
+        if (!is_array($slide)) return null;
+
+        $attachment_id = absint($slide['attachment_id'] ?? $slide['media_id'] ?? $slide['id'] ?? 0);
+        $mime_type = sanitize_text_field((string) ($slide['mime_type'] ?? ''));
+        $media_type = sanitize_key($slide['media_type'] ?? $slide['type'] ?? '');
+        $raw_video_url = trim((string) ($slide['video_url'] ?? ''));
+        $raw_media_url = '';
+        foreach (['source_url','image_url','url','src','image'] as $key) {
+            $candidate = $slide[$key] ?? '';
+            if (is_array($candidate)) $candidate = $candidate['url'] ?? $candidate['src'] ?? '';
+            $candidate = trim((string) $candidate);
+            if ($candidate !== '') {
+                $raw_media_url = $candidate;
+                break;
+            }
+        }
+
+        $srcset = '';
+        if ($attachment_id > 0 && wp_attachment_is_image($attachment_id)) {
+            $mime_type = get_post_mime_type($attachment_id) ?: 'image/jpeg';
+            $media_type = 'image';
+            $raw_media_url = wp_get_attachment_image_url($attachment_id, 'large')
+                ?: wp_get_attachment_url($attachment_id);
+            $srcset = wp_get_attachment_image_srcset($attachment_id, 'large') ?: '';
+        } elseif ($attachment_id > 0) {
+            $attachment_mime = (string) get_post_mime_type($attachment_id);
+            if (strpos(strtolower($attachment_mime), 'video/') === 0) {
+                $mime_type = $attachment_mime;
+                $media_type = 'video';
+                $raw_media_url = wp_get_attachment_url($attachment_id) ?: $raw_video_url ?: $raw_media_url;
+            }
+        }
+
+        if ($raw_video_url !== '') {
+            $media_type = 'video';
+            if ($raw_media_url === '') $raw_media_url = $raw_video_url;
+        }
+        if (strpos(strtolower($mime_type), 'video/') === 0) {
+            $media_type = 'video';
+        }
+        if ($media_type !== 'video' && preg_match('/\.(mp4|m4v|mov|webm|m3u8)(?:[?#].*)?$/i', $raw_media_url)) {
+            $media_type = 'video';
+        }
+        if (!in_array($media_type, ['image','video'], true)) {
+            $media_type = 'image';
+        }
+        $media_url = $this->clean_url($raw_media_url);
+        if (!$media_url) return null;
+        if ($media_type === 'video') {
+            $srcset = '';
+            if ($mime_type === '') $mime_type = 'video/mp4';
+        } elseif ($mime_type === '') {
+            $mime_type = 'image/jpeg';
+        }
+
+        return [
+            'attachment_id' => $attachment_id,
+            'media_url' => $media_url,
+            'media_type' => $media_type,
+            'mime_type' => $mime_type,
+            'srcset' => $srcset,
+        ];
+    }
+
     private function save_live_slider_payload($slider_key, $settings, $slides) {
         global $wpdb;
         [$sliders, $items] = self::live_slider_tables();
@@ -427,21 +506,11 @@ final class ARK_App_Designer {
             return new WP_Error('ark_slider_limit', 'Maximum 40 images per slider.', ['status' => 400]);
         }
 
-        // Validate every selected image before deleting existing SQL rows.
-        // A stale Media Library attachment must never turn a valid slider into an empty one.
+        // Validate every selected image/video before deleting existing SQL rows.
+        // Invalid or stale media must never turn a valid slider into an empty one.
         foreach ($slides as $slide_index => $slide) {
-            if (!is_array($slide)) {
-                return new WP_Error('ark_slider_image_invalid', 'Slide ' . ($slide_index + 1) . ' has invalid image data.', ['status' => 400]);
-            }
-            $attachment_id = absint($slide['attachment_id'] ?? 0);
-            $image_url = '';
-            if ($attachment_id > 0 && wp_attachment_is_image($attachment_id)) {
-                $image_url = wp_get_attachment_image_url($attachment_id, 'large') ?: wp_get_attachment_url($attachment_id);
-            } else {
-                $image_url = $this->clean_url($slide['image_url'] ?? '');
-            }
-            if (!$image_url) {
-                return new WP_Error('ark_slider_image_invalid', 'Slide ' . ($slide_index + 1) . ' has no valid image. Existing saved images were kept.', ['status' => 400]);
+            if (!$this->resolve_live_slider_media($slide)) {
+                return new WP_Error('ark_slider_media_invalid', 'Slide ' . ($slide_index + 1) . ' has no valid image or video. Existing saved media were kept.', ['status' => 400]);
             }
         }
 
@@ -480,19 +549,14 @@ final class ARK_App_Designer {
         $wpdb->delete($items, ['slider_key' => $slider_key], ['%s']);
         $saved_slide_count = 0;
         foreach (array_values($slides) as $index => $slide) {
-            $attachment_id = absint($slide['attachment_id'] ?? 0);
-            $image_url = '';
-            $srcset = '';
-            if ($attachment_id > 0 && wp_attachment_is_image($attachment_id)) {
-                $image_url = wp_get_attachment_image_url($attachment_id, 'large') ?: wp_get_attachment_url($attachment_id);
-                $srcset = wp_get_attachment_image_srcset($attachment_id, 'large') ?: '';
-            } else {
-                $image_url = $this->clean_url($slide['image_url'] ?? '');
-            }
-            if (!$image_url) {
+            $media = $this->resolve_live_slider_media($slide);
+            if (!$media) {
                 $wpdb->query('ROLLBACK');
-                return new WP_Error('ark_slider_image_invalid', 'A selected image became unavailable during save. Existing saved images were restored.', ['status' => 500]);
+                return new WP_Error('ark_slider_media_invalid', 'A selected image or video became unavailable during save. Existing saved media were restored.', ['status' => 500]);
             }
+            $attachment_id = $media['attachment_id'];
+            $image_url = $media['media_url'];
+            $srcset = $media['srcset'];
             [$link_type, $link_value] = $this->normalize_slider_link(
                 $slide['link_type'] ?? 'in_app',
                 $slide['link_value'] ?? $slide['link'] ?? ''
@@ -508,6 +572,8 @@ final class ARK_App_Designer {
                 'attachment_id' => $attachment_id,
                 'image_url' => esc_url_raw($image_url),
                 'image_srcset' => $srcset,
+                'media_type' => $media['media_type'],
+                'mime_type' => $media['mime_type'],
                 'title' => sanitize_text_field($slide['title'] ?? ''),
                 'subtitle' => sanitize_textarea_field($slide['subtitle'] ?? ''),
                 'alt_text' => $alt,
@@ -543,11 +609,20 @@ final class ARK_App_Designer {
         $rows = $wpdb->get_results($wpdb->prepare("SELECT * FROM {$items} WHERE {$where} ORDER BY sort_order ASC, id ASC", $slider_key), ARRAY_A);
         $slides = [];
         foreach ($rows as $item) {
+            $media_type = in_array(($item['media_type'] ?? 'image'), ['image','video'], true)
+                ? (string) ($item['media_type'] ?? 'image') : 'image';
+            $mime_type = sanitize_text_field((string) ($item['mime_type'] ?? ''));
+            $media_url = esc_url_raw($item['image_url']);
             $slides[] = [
                 'id' => (int) $item['id'],
                 'attachment_id' => (int) $item['attachment_id'],
-                'image_url' => esc_url_raw($item['image_url']),
-                'image_srcset' => (string) $item['image_srcset'],
+                'type' => $media_type,
+                'media_type' => $media_type,
+                'mime_type' => $mime_type,
+                'source_url' => $media_url,
+                'image_url' => $media_type === 'image' ? $media_url : '',
+                'video_url' => $media_type === 'video' ? $media_url : '',
+                'image_srcset' => $media_type === 'image' ? (string) $item['image_srcset'] : '',
                 'title' => (string) $item['title'],
                 'subtitle' => (string) $item['subtitle'],
                 'alt_text' => (string) $item['alt_text'],
@@ -600,11 +675,20 @@ final class ARK_App_Designer {
                         $legacy_slides = array_values(array_filter(array_map(function($child) {
                             if (!is_array($child)) return null;
                             $attachment_id = absint($child['attachment_id'] ?? $child['media_id'] ?? $child['id'] ?? 0);
-                            $image_url = $child['image_url'] ?? $child['url'] ?? $child['src'] ?? $child['image'] ?? '';
+                            $mime_type = sanitize_text_field((string) ($child['mime_type'] ?? ''));
+                            $video_url = (string) ($child['video_url'] ?? '');
+                            $image_url = $child['image_url'] ?? $child['source_url'] ?? $child['url'] ?? $child['src'] ?? $child['image'] ?? '';
                             if (is_array($image_url)) $image_url = $image_url['url'] ?? $image_url['src'] ?? '';
+                            $is_video = $video_url !== '' || strtolower((string) ($child['type'] ?? $child['media_type'] ?? '')) === 'video'
+                                || strpos(strtolower($mime_type), 'video/') === 0;
                             return [
                                 'attachment_id' => $attachment_id,
-                                'image_url' => esc_url_raw((string) $image_url),
+                                'type' => $is_video ? 'video' : 'image',
+                                'media_type' => $is_video ? 'video' : 'image',
+                                'mime_type' => $mime_type,
+                                'image_url' => $is_video ? '' : esc_url_raw((string) $image_url),
+                                'video_url' => $is_video ? esc_url_raw($video_url !== '' ? $video_url : (string) $image_url) : '',
+                                'source_url' => esc_url_raw($is_video ? ($video_url !== '' ? $video_url : (string) $image_url) : (string) $image_url),
                                 'title' => sanitize_text_field($child['title'] ?? ''),
                                 'subtitle' => sanitize_textarea_field($child['subtitle'] ?? ''),
                                 'alt_text' => sanitize_text_field($child['alt_text'] ?? $child['alt'] ?? ''),
@@ -616,7 +700,7 @@ final class ARK_App_Designer {
                                 'ends_at' => $child['ends_at'] ?? '',
                             ];
                         }, $legacy_slides), function($slide) {
-                            return is_array($slide) && ($slide['attachment_id'] > 0 || $slide['image_url'] !== '');
+                            return is_array($slide) && ($slide['attachment_id'] > 0 || $slide['image_url'] !== '' || $slide['video_url'] !== '');
                         }));
                         $legacy_settings = [
                             'title' => $section['title'] ?? 'Live Slider',
@@ -943,7 +1027,26 @@ final class ARK_App_Designer {
         if (!is_array($baseline)) $baseline = $this->current_editor_config();
         // A cached/older Designer tab must not erase settings that were added by
         // a newer plugin. Fill only missing values from the last saved document.
+        // An explicit pages map is authoritative for custom-page membership:
+        // pages omitted from that map were intentionally deleted and must not be
+        // resurrected by the recursive baseline merge below.
+        $submitted_pages = (array_key_exists('pages', $raw) && is_array($raw['pages']))
+            ? $raw['pages'] : null;
+        $submitted_custom_page_keys = $submitted_pages === null ? null : array_values(array_filter(
+            array_keys($submitted_pages),
+            function($key) {
+                return preg_match('/^custom_[a-z0-9_]{1,40}$/', (string) $key) === 1;
+            }
+        ));
         $raw = self::merge_config_defaults(is_array($baseline) ? $baseline : $base, $raw);
+        if ($submitted_custom_page_keys !== null && is_array($raw['pages'] ?? null)) {
+            foreach (array_keys($raw['pages']) as $existing_page_key) {
+                if (preg_match('/^custom_[a-z0-9_]{1,40}$/', (string) $existing_page_key) === 1
+                    && !in_array($existing_page_key, $submitted_custom_page_keys, true)) {
+                    unset($raw['pages'][$existing_page_key]);
+                }
+            }
+        }
         $clean = $this->clean_value($raw);
         if (!is_array($clean)) return new WP_Error('ark_designer_invalid', 'Invalid design configuration.', ['status' => 400]);
         $clean = self::merge_config_defaults($base, $clean);
@@ -1069,8 +1172,15 @@ final class ARK_App_Designer {
                         $page['theme'][$color_key] = sanitize_hex_color($page['theme'][$color_key]) ?: '#FFFFFF';
                     }
                 }
+                $page['background_color'] = sanitize_hex_color($page['background_color'] ?? '') ?: '';
                 $page['app_bar'] = is_array($page['app_bar'] ?? null) ? $this->clean_value($page['app_bar']) : [];
+                $page['app_bar']['enabled'] = !array_key_exists('enabled', $page['app_bar']) || (bool) $page['app_bar']['enabled'];
                 $page['floating_actions'] = is_array($page['floating_actions'] ?? null) ? $this->clean_value($page['floating_actions']) : [];
+                if (array_key_exists('enabled', $page['floating_actions'])) {
+                    $page['floating_actions']['enabled'] = (bool) $page['floating_actions']['enabled'];
+                }
+                $page['navigation_bar'] = is_array($page['navigation_bar'] ?? null) ? $this->clean_value($page['navigation_bar']) : [];
+                $page['navigation_bar']['visible'] = !array_key_exists('visible', $page['navigation_bar']) || (bool) $page['navigation_bar']['visible'];
                 $page['actions'] = is_array($page['actions'] ?? null)
                     ? array_values(array_slice($this->clean_value($page['actions']), 0, 20))
                     : [];
@@ -1179,9 +1289,14 @@ final class ARK_App_Designer {
                         // A single-image Banner component can publish image_url
                         // without a Children list. Promote it to one SQL slide
                         // before the legacy inline fields are normalized away.
-                        if (empty($slides) && !empty($section['image_url'])) {
+                        if (empty($slides) && (!empty($section['image_url']) || !empty($section['video_url']))) {
+                            $single_is_video = !empty($section['video_url']);
                             $slides = [[
-                                'image_url' => $section['image_url'],
+                                'type' => $single_is_video ? 'video' : 'image',
+                                'mime_type' => $section['mime_type'] ?? '',
+                                'image_url' => $single_is_video ? '' : ($section['image_url'] ?? ''),
+                                'video_url' => $section['video_url'] ?? '',
+                                'source_url' => $single_is_video ? ($section['video_url'] ?? '') : ($section['image_url'] ?? ''),
                                 'attachment_id' => absint($section['attachment_id'] ?? $section['media_id'] ?? 0),
                                 'link_type' => $section['link_type'] ?? $section['tap_link_type'] ?? 'in_app',
                                 'link_value' => $section['link_value'] ?? $section['tap_url'] ?? '',
@@ -1539,8 +1654,9 @@ final class ARK_App_Designer {
     }
 
     /**
-     * Return paginated image attachments from the real WordPress Media Library
-     * for the native Designer. The endpoint is administrator-only.
+     * Return paginated image and video attachments from the real WordPress Media Library
+     * for the native Designer. Video rows use an empty thumbnail and retain MIME metadata.
+     * The endpoint is administrator-only.
      */
     public function api_studio_media($request) {
         $page = max(1, absint($request->get_param('page')));
@@ -1549,7 +1665,7 @@ final class ARK_App_Designer {
         $query = new WP_Query([
             'post_type' => 'attachment',
             'post_status' => 'inherit',
-            'post_mime_type' => 'image',
+            'post_mime_type' => ['image','video'],
             'posts_per_page' => $per_page,
             'paged' => $page,
             'orderby' => 'date',
@@ -1562,14 +1678,17 @@ final class ARK_App_Designer {
             $id = (int) $attachment->ID;
             $source = wp_get_attachment_url($id);
             if (!$source) continue;
-            $thumbnail = wp_get_attachment_image_url($id, 'thumbnail') ?: $source;
+            $mime_type = sanitize_text_field((string) get_post_mime_type($id));
+            $is_video = strpos(strtolower($mime_type), 'video/') === 0;
+            $thumbnail = $is_video ? '' : (wp_get_attachment_image_url($id, 'thumbnail') ?: $source);
             $items[] = [
                 'id' => $id,
                 'title' => sanitize_text_field(get_the_title($id)),
                 'source_url' => esc_url_raw($source),
-                'thumbnail_url' => esc_url_raw($thumbnail),
+                'thumbnail_url' => $thumbnail !== '' ? esc_url_raw($thumbnail) : '',
                 'alt_text' => sanitize_text_field(get_post_meta($id, '_wp_attachment_image_alt', true)),
-                'mime_type' => sanitize_text_field((string) get_post_mime_type($id)),
+                'mime_type' => $mime_type,
+                'type' => $is_video ? 'video' : 'image',
             ];
         }
         return rest_ensure_response([
