@@ -1088,8 +1088,15 @@ final class ARK_App_Designer {
                         $page['theme'][$color_key] = sanitize_hex_color($page['theme'][$color_key]) ?: '#FFFFFF';
                     }
                 }
+                $page['background_color'] = sanitize_hex_color($page['background_color'] ?? '') ?: '';
                 $page['app_bar'] = is_array($page['app_bar'] ?? null) ? $this->clean_value($page['app_bar']) : [];
+                $page['app_bar']['enabled'] = !array_key_exists('enabled', $page['app_bar']) || (bool) $page['app_bar']['enabled'];
                 $page['floating_actions'] = is_array($page['floating_actions'] ?? null) ? $this->clean_value($page['floating_actions']) : [];
+                if (array_key_exists('enabled', $page['floating_actions'])) {
+                    $page['floating_actions']['enabled'] = (bool) $page['floating_actions']['enabled'];
+                }
+                $page['navigation_bar'] = is_array($page['navigation_bar'] ?? null) ? $this->clean_value($page['navigation_bar']) : [];
+                $page['navigation_bar']['visible'] = !array_key_exists('visible', $page['navigation_bar']) || (bool) $page['navigation_bar']['visible'];
                 $page['actions'] = is_array($page['actions'] ?? null)
                     ? array_values(array_slice($this->clean_value($page['actions']), 0, 20))
                     : [];
