@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ARK App Designer
  * Description: Server-driven visual app designer for ARK Native / GlowHit Flutter apps, including live layout, navigation, theme, splash and Order Confirmation configuration.
- * Version: 1.20.1
+ * Version: 1.20.2
  * Author: ARK
  * Requires PHP: 7.4
  */
@@ -10,7 +10,7 @@
 if (!defined('ABSPATH')) exit;
 
 final class ARK_App_Designer {
-    const VERSION = '1.20.1';
+    const VERSION = '1.20.2';
     const PUBLISHED = 'ark_app_designer_published';
     const DRAFT = 'ark_app_designer_draft';
     const REVISIONS = 'ark_app_designer_revisions';
@@ -943,7 +943,26 @@ final class ARK_App_Designer {
         if (!is_array($baseline)) $baseline = $this->current_editor_config();
         // A cached/older Designer tab must not erase settings that were added by
         // a newer plugin. Fill only missing values from the last saved document.
+        // An explicit pages map is authoritative for custom-page membership:
+        // pages omitted from that map were intentionally deleted and must not be
+        // resurrected by the recursive baseline merge below.
+        $submitted_pages = (array_key_exists('pages', $raw) && is_array($raw['pages']))
+            ? $raw['pages'] : null;
+        $submitted_custom_page_keys = $submitted_pages === null ? null : array_values(array_filter(
+            array_keys($submitted_pages),
+            function($key) {
+                return preg_match('/^custom_[a-z0-9_]{1,40}$/', (string) $key) === 1;
+            }
+        ));
         $raw = self::merge_config_defaults(is_array($baseline) ? $baseline : $base, $raw);
+        if ($submitted_custom_page_keys !== null && is_array($raw['pages'] ?? null)) {
+            foreach (array_keys($raw['pages']) as $existing_page_key) {
+                if (preg_match('/^custom_[a-z0-9_]{1,40}$/', (string) $existing_page_key) === 1
+                    && !in_array($existing_page_key, $submitted_custom_page_keys, true)) {
+                    unset($raw['pages'][$existing_page_key]);
+                }
+            }
+        }
         $clean = $this->clean_value($raw);
         if (!is_array($clean)) return new WP_Error('ark_designer_invalid', 'Invalid design configuration.', ['status' => 400]);
         $clean = self::merge_config_defaults($base, $clean);
