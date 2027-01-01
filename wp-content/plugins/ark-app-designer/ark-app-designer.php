@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ARK App Designer
  * Description: Server-driven visual app designer for ARK Native / GlowHit Flutter apps, including live layout, navigation, theme, splash and Order Confirmation configuration.
- * Version: 1.20.0
+ * Version: 1.20.1
  * Author: ARK
  * Requires PHP: 7.4
  */
@@ -10,7 +10,7 @@
 if (!defined('ABSPATH')) exit;
 
 final class ARK_App_Designer {
-    const VERSION = '1.20.0';
+    const VERSION = '1.20.1';
     const PUBLISHED = 'ark_app_designer_published';
     const DRAFT = 'ark_app_designer_draft';
     const REVISIONS = 'ark_app_designer_revisions';
@@ -1057,6 +1057,23 @@ final class ARK_App_Designer {
                 : $page_defaults;
             if (strpos($page_key, 'custom_') === 0) {
                 $page['custom_page'] = true;
+                $page['title'] = sanitize_text_field($page['title'] ?? 'New Page');
+                $page['description'] = sanitize_textarea_field($page['description'] ?? '');
+                $page['enabled'] = !array_key_exists('enabled', $page) || !empty($page['enabled']);
+                $page['position_index'] = min(999999, max(0, absint($page['position_index'] ?? 0)));
+                $page['background_image_url'] = $this->clean_url($page['background_image_url'] ?? '');
+                $page['background_video_url'] = $this->clean_url($page['background_video_url'] ?? '');
+                $page['theme'] = is_array($page['theme'] ?? null) ? $this->clean_value($page['theme']) : [];
+                foreach (['primary','accent','background','surface','text','muted','header_background','header_text'] as $color_key) {
+                    if (array_key_exists($color_key, $page['theme'])) {
+                        $page['theme'][$color_key] = sanitize_hex_color($page['theme'][$color_key]) ?: '#FFFFFF';
+                    }
+                }
+                $page['app_bar'] = is_array($page['app_bar'] ?? null) ? $this->clean_value($page['app_bar']) : [];
+                $page['floating_actions'] = is_array($page['floating_actions'] ?? null) ? $this->clean_value($page['floating_actions']) : [];
+                $page['actions'] = is_array($page['actions'] ?? null)
+                    ? array_values(array_slice($this->clean_value($page['actions']), 0, 20))
+                    : [];
                 $page['heading_settings'] = $this->sanitize_heading_settings(
                     $page['heading_settings'] ?? $base['default_heading'],
                     $base['default_heading'],
