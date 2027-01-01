@@ -1,0 +1,35 @@
+name: Package ARK SaaS App Builder
+on:
+  push:
+    branches:
+      - feature/ark-multi-app-builder-foundation-2026-11-30
+    paths:
+      - 'wp-content/plugins/ark-saas-app-builder/**'
+      - '.github/workflows/package-ark-saas-plugin.yml'
+permissions:
+  contents: read
+  actions: write
+jobs:
+  package:
+    name: Package installable WordPress plugin ZIP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate plugin PHP
+        run: |
+          find wp-content/plugins/ark-saas-app-builder -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Create plugin ZIP
+        run: |
+          mkdir -p dist
+          cd wp-content/plugins
+          zip -r ../../dist/ark-saas-app-builder-0.2.0.zip ark-saas-app-builder
+          cd ../..
+          unzip -t dist/ark-saas-app-builder-0.2.0.zip
+      - name: Upload plugin ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ark-saas-app-builder-0.2.0
+          path: dist/ark-saas-app-builder-0.2.0.zip
+          if-no-files-found: error
+          retention-days: 14
