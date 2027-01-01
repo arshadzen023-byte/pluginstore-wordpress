@@ -101,7 +101,7 @@ $checks = [
     'each WordPress installation owns a persistent Designer UUID for tenant separation' =>
         strpos($php, "const OWNER_UUID = 'ark_app_designer_owner_uuid'") !== false &&
         strpos($php, "public static function ensure_owner_uuid()") !== false &&
-        strpos($php, "update_option(self::OWNER_UUID, $owner_uuid, false)") !== false,
+        strpos($php, 'update_option(self::OWNER_UUID, $owner_uuid, false)') !== false,
     'custom page editor exposes edit duplicate delete and reorder actions' =>
         strpos(file_get_contents($root . '/assets/admin.js'), 'function renameCustomPage') !== false &&
         strpos(file_get_contents($root . '/assets/admin.js'), 'function duplicateCustomPage') !== false &&
