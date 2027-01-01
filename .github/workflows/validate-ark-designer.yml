@@ -85,7 +85,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ark-native-wordpress-plugins-1.20.1
+          name: ark-native-wordpress-plugins-1.20.2
           path: |
             dist/ark-app-designer-1.20.2.zip
             dist/ark-native-app-builder-0.3.0.zip
